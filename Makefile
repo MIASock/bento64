@@ -45,6 +45,8 @@ SRCS = \
 	flashcart/ed64/ed64_xseries_ll.c \
 	flashcart/ed64/ed64_pseudo_state.c \
 	flashcart/flashcart.c \
+	flashcart/sd_cache.c \
+	flashcart/sd_card.c \
 	flashcart/sc64/sc64_ll.c \
 	flashcart/sc64/sc64.c \
 	libs/libspng/spng/spng.c \
@@ -59,9 +61,15 @@ SRCS = \
 	menu/audio_player.c \
 	menu/bookkeeping.c \
 	menu/cart_load.c \
+	menu/cover_cache.c \
+	menu/cover_flow.c \
+	menu/cover_image.c \
+	menu/cover_pack.c \
 	menu/datel_codes.c \
 	menu/disk_info.c \
 	menu/fonts.c \
+	menu/game_filter.c \
+	menu/game_library.c \
 	menu/hdmi.c \
 	menu/id3_parser.c \
 	menu/jpeg_decoder.c \
@@ -94,6 +102,7 @@ SRCS = \
 	menu/views/fault.c \
 	menu/views/file_info.c \
 	menu/views/history_favorites.c \
+	menu/views/home.c \
 	menu/views/image_viewer.c \
 	menu/views/text_viewer.c \
 	menu/views/load_disk.c \
@@ -116,6 +125,12 @@ SRCS = \
 FONTS = \
 	Firple-Bold.ttf
 
+# Sizes of the font without outline that is used on the home screen
+UI_FONT_SIZES = 13 16 22
+UI_FONT_GLYPHS = --range 20-7E --range A0-FF --range 2013-2014 --range 2018-2019 --range 201C-201D --range 2026-2026
+
+IMAGES = $(notdir $(wildcard $(ASSETS_DIR)/images/home_*.png))
+
 SOUNDS_WAV = \
 	cursorsound.wav \
 	back.wav \
@@ -136,6 +151,7 @@ DEPS = $(OBJS:.o=.d)
 
 FILESYSTEM = \
 	$(addprefix $(FILESYSTEM_DIR)/menu/fonts/, $(notdir $(FONTS:%.ttf=%.font64))) \
+	$(UI_FONT_SIZES:%=$(FILESYSTEM_DIR)/menu/fonts/ui-%.font64) \
 	$(addprefix $(FILESYSTEM_DIR)/menu/sounds/, $(notdir $(SOUNDS_WAV:%.wav=%.wav64))) \
 	$(addprefix $(FILESYSTEM_DIR)/menu/sounds/, $(notdir $(SOUNDS_XM:%.xm=%.xm64))) \
 	$(addprefix $(FILESYSTEM_DIR)/menu/sprites/, $(notdir $(IMAGES:%.png=%.sprite)))
@@ -144,6 +160,8 @@ $(MINIZ_OBJS): N64_CFLAGS+=-Wno-unused-function -fcompare-debug-second
 $(SPNG_OBJS): N64_CFLAGS+=-DSPNG_USE_MINIZ -fcompare-debug-second
 $(FILESYSTEM_DIR)/menu/fonts/Firple-Bold.font64: MKFONT_FLAGS+=--compress 1 --outline 1 --size 15 --charset $(ASSETS_DIR)/fonts/charset.txt --ellipsis 2026,1
 $(FILESYSTEM_DIR)/menu/sounds/%.wav64: AUDIOCONV_FLAGS=--wav-compress 1
+$(FILESYSTEM_DIR)/menu/sprites/home_%.sprite: MKSPRITE_FLAGS=--format I4
+$(FILESYSTEM_DIR)/menu/sprites/home_shadow.sprite: MKSPRITE_FLAGS=--format I8
 
 $(@info $(shell mkdir -p ./$(FILESYSTEM_DIR) &> /dev/null))
 
@@ -151,6 +169,12 @@ $(FILESYSTEM_DIR)/menu/fonts/%.font64: $(ASSETS_DIR)/fonts/%.ttf
 	@echo " [FONT] $@"
 	@mkdir -p $(dir $@)
 	@$(N64_MKFONT) $(MKFONT_FLAGS) -o $(dir $@) "$<"
+
+$(FILESYSTEM_DIR)/menu/fonts/ui-%.font64: $(ASSETS_DIR)/fonts/Firple-Bold.ttf
+	@echo " [FONT] $@"
+	@mkdir -p $(dir $@) $(BUILD_DIR)/fonts/$*
+	@$(N64_MKFONT) --compress 1 --size $* $(UI_FONT_GLYPHS) -o $(BUILD_DIR)/fonts/$* "$<"
+	@mv $(BUILD_DIR)/fonts/$*/Firple-Bold.font64 $@
 
 $(FILESYSTEM_DIR)/menu/sounds/%.wav64: $(ASSETS_DIR)/sounds/%.wav
 	@echo " [AUDIO WAV] $@"

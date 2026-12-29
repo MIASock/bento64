@@ -15,6 +15,9 @@
  */
 typedef enum {
     FNT_DEFAULT = 1, /**< Default font type */
+    FNT_UI_SMALL,    /**< Small font without outline, only has western letters */
+    FNT_UI,          /**< Same in medium size */
+    FNT_UI_BIG,      /**< Same in large size */
 } menu_font_type_t;
 
 /**
@@ -31,6 +34,8 @@ typedef enum {
     STL_ORANGE,      /**< Orange font style */
     STL_RED,         /**< Red font style */
     STL_GRAY,        /**< Gray font style */
+    STL_BLACK,       /**< Black font style, for text on white */
+    STL_BRAND,       /**< Font style in the red of the home screen, for text on white */
 } menu_font_style_t;
 
 /**

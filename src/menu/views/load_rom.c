@@ -848,6 +848,8 @@ static component_context_menu_t cheats_load_confirm_menu = { .list = {
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
+static bool skip_info; // Started from the home screen, go straight to the progress bar
+
 static void process (menu_t *menu) {
     if (ui_components_context_menu_process(menu, &options_context_menu)) {
         return;
@@ -937,6 +939,13 @@ static void draw (menu_t *menu, surface_t *d) {
     rdpq_attach(d, NULL);
 
     ui_components_background_draw();
+
+    if (skip_info) {
+        ui_components_loader_draw(0.0f, "Loading ROM...");
+        rdpq_detach_show();
+        return;
+    }
+
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     if (menu->load_pending.rom_file && menu->settings.loading_progress_bar_enabled) {
         ui_components_loader_draw(0.0f, NULL);
@@ -1334,7 +1343,9 @@ void view_load_rom_init (menu_t *menu) {
             path_free(menu->load.rom_path);
         }
 
-        if(menu->load.load_history_id != -1) {
+        if (menu->load.direct_path) {
+            menu->load.rom_path = path_clone(menu->load.direct_path);
+        } else if(menu->load.load_history_id != -1) {
             menu->load.rom_path = path_clone(menu->bookkeeping.history_items[menu->load.load_history_id].primary_path);
         } else if(menu->load.load_favorite_id != -1) {
             menu->load.rom_path = path_clone(menu->bookkeeping.favorite_items[menu->load.load_favorite_id].primary_path);
@@ -1357,6 +1368,7 @@ void view_load_rom_init (menu_t *menu) {
     show_shadow_cpak_warning = false;
     launch_without_shadow_cpak = false;
     boot_without_cheats = false;
+    skip_info = menu->load.direct_start;
 
     debugf("Load ROM: loading ROM info from %s\n", path_get(menu->load.rom_path));
     rom_err_t err = rom_config_load(menu->load.rom_path, &menu->load.rom_info);
@@ -1438,7 +1450,18 @@ void view_load_rom_init (menu_t *menu) {
 }
 
 void view_load_rom_display (menu_t *menu, surface_t *display) {
+    if (menu->load.direct_start) {
+        // Same as pressing A here, so that all warnings and questions still come up
+        menu->load.direct_start = false;
+        menu->actions.back = false;
+        menu->actions.enter = true;
+    }
+
     process(menu);
+
+    if (!menu->load_pending.rom_file) {
+        skip_info = false;
+    }
 
     if (pending_boxart && !pending_boxart->loading) {
         if (pending_boxart->image) {
@@ -1485,6 +1508,8 @@ void view_load_rom_display (menu_t *menu, surface_t *display) {
         if (menu->next_mode != MENU_MODE_TEXT_VIEWER) {
             menu->load.load_history_id = -1;
             menu->load.load_favorite_id = -1;
+            path_free(menu->load.direct_path);
+            menu->load.direct_path = NULL;
         }
         deinit();
     }

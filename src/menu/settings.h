@@ -62,6 +62,9 @@ typedef struct {
     /** @brief Wrap file list scrolling (infinite/circular navigation) */
     bool wrap_file_list_scrolling;
 
+    /** @brief Keep the home screen away from the edges of the picture, which old TVs hide */
+    bool home_old_tv;
+
     /** @brief Enable Background music */
     bool bgm_enabled;
 

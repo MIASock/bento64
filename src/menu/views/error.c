@@ -118,6 +118,9 @@ void menu_show_error (menu_t *menu, char *error_message) {
     // favor of the stale entry.
     menu->load.load_history_id = -1;
     menu->load.load_favorite_id = -1;
+    path_free(menu->load.direct_path);
+    menu->load.direct_path = NULL;
+    menu->load.direct_start = false;
     menu->next_mode = MENU_MODE_ERROR;
     menu->error_message = error_message;
 }

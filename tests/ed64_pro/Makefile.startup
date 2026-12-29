@@ -21,7 +21,7 @@ include Makefile
 $(BUILD_DIR)/menu/menu.o $(BUILD_DIR)/flashcart/flashcart.o \
 $(BUILD_DIR)/flashcart/ed64_pro/ed64_pro.o $(BUILD_DIR)/ed64_pro_startup_guard.o: N64_CFLAGS+=-fno-lto
 $(BUILD_DIR)/ed64_pro_startup_guard.o: N64_CFLAGS+=$(TEST_FLAGS)
-GUARDED_APIS := cart_init debug_init_isviewer debug_init_sdfs debug_init_usblog debug_init_emulog usb_initialize fat_mount
+GUARDED_APIS := cart_init debug_init_isviewer sd_card_init debug_init_usblog debug_init_emulog usb_initialize fat_mount
 N64_LDFLAGS += $(addprefix --wrap=,$(GUARDED_APIS))
 
 $(BUILD_DIR)/$(PROJECT_NAME).elf: $(BUILD_DIR)/ed64_pro_startup_guard.o

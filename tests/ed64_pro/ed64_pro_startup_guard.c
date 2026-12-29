@@ -4,6 +4,7 @@
 #include <usb.h>
 
 #include "flashcart/ed64_pro/ed64_pro.h"
+#include "flashcart/sd_card.h"
 
 /** @brief Reject legacy hardware probes after selecting the Pro backend. */
 static void check_legacy_call (const char *operation) {
@@ -27,7 +28,7 @@ static void check_legacy_call (const char *operation) {
     }
 
 WRAP_LEGACY_VALUE(int, cart_init, (void), ())
-WRAP_LEGACY_VALUE(bool, debug_init_sdfs, (const char *prefix, int npart), (prefix, npart))
+WRAP_LEGACY_VALUE(bool, sd_card_init, (const char *prefix), (prefix))
 WRAP_LEGACY_VALUE(bool, debug_init_usblog, (void), ())
 WRAP_LEGACY_VALUE(bool, debug_init_emulog, (void), ())
 /* Current libdragon aliases the old ISViewer entry point to debug_init_emulog. */

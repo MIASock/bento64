@@ -83,9 +83,8 @@ bool daisydrive_init_sdfs (const char *prefix, int max_files) {
 /**
  * @brief Fail if the Pro adapter initializes legacy SD storage.
  */
-bool debug_init_sdfs (const char *prefix, int npart) {
+bool sd_card_init (const char *prefix) {
     (void)prefix;
-    (void)npart;
     TEST_CHECK(false);
     return false;
 }

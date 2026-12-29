@@ -18,6 +18,9 @@ static int selected_item = -1;
 static bookkeeping_item_t *item_list;
 static uint16_t item_max = 0;
 
+/** @brief Number of items that fit on the screen */
+#define VISIBLE_ITEMS (8)
+
 
 static void item_reset_selected(menu_t *menu) {
     selected_item = -1;
@@ -121,8 +124,11 @@ static void process(menu_t *menu) {
 }
 
 static void draw_list(menu_t *menu, surface_t *display) {
+    uint16_t first = (selected_item >= VISIBLE_ITEMS) ? selected_item - VISIBLE_ITEMS + 1 : 0;
+    uint16_t end = (first + VISIBLE_ITEMS < item_max) ? first + VISIBLE_ITEMS : item_max;
+
     if(selected_item != -1) {
-        float highlight_y = VISIBLE_AREA_Y0 + TEXT_MARGIN_VERTICAL + TAB_HEIGHT +  TEXT_OFFSET_VERTICAL + (selected_item * 19 * 2);
+        float highlight_y = VISIBLE_AREA_Y0 + TEXT_MARGIN_VERTICAL + TAB_HEIGHT +  TEXT_OFFSET_VERTICAL + ((selected_item - first) * 19 * 2);
 
         ui_components_box_draw(
             VISIBLE_AREA_X0,
@@ -136,7 +142,7 @@ static void draw_list(menu_t *menu, surface_t *display) {
     char buffer[1024];
     buffer[0] = 0;
 
-    for(uint16_t i=0; i < item_max; i++) {   
+    for(uint16_t i=first; i < end; i++) {
         if(path_has_value(item_list[i].primary_path)) {
             snprintf(buffer + strlen(buffer), sizeof(buffer) - strlen(buffer), "%d  : %s\n", (i+1), path_last_get(item_list[i].primary_path));
         } else {

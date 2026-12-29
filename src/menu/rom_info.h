@@ -269,6 +269,18 @@ bool rom_info_get_cic_seed(rom_info_t *rom_info, uint8_t *seed);
 rom_err_t rom_config_load(path_t *path, rom_info_t *rom_info);
 
 /**
+ * @brief Load what is known about a ROM to show it, but not its settings.
+ *
+ * Every file that is looked for next to the ROM takes time, even more if it is not there.
+ *
+ * @param path Pointer to the path structure
+ * @param rom_info Pointer to the ROM information structure
+ * @param beside_rom Whether there can be metadata files next to the ROM
+ * @return rom_err_t Error code
+ */
+rom_err_t rom_info_load(path_t *path, rom_info_t *rom_info, bool beside_rom);
+
+/**
  * @brief Get the CIC type for the ROM.
  * 
  * @param rom_info Pointer to the ROM information structure

@@ -1173,7 +1173,12 @@ static bool load_rom_meta_from_embedded_zip (const char *rom_path, rom_header_t 
     return success;
 }
 
-static void load_rom_meta_from_file (path_t *path, rom_info_t *rom_info) {
+/**
+ * @brief Load the metadata of a ROM.
+ *
+ * @param beside_rom Look for files next to the ROM first. Without them, only the shared metadata is used.
+ */
+static void load_rom_meta_from_file (path_t *path, rom_info_t *rom_info, bool beside_rom) {
     path_t *rom_info_meta_path = path_clone(path);
 
     path_ext_replace(rom_info_meta_path, "meta");
@@ -1182,7 +1187,7 @@ static void load_rom_meta_from_file (path_t *path, rom_info_t *rom_info) {
     debugf("[META] load_rom_meta_from_file: looking for '%s'\n", meta_path_str);
     
     // Try to load as ZIP file first (handles .meta files that are ZIP archives)
-    if (load_metadata_from_zip_file(meta_path_str, rom_info)) {
+    if (beside_rom && load_metadata_from_zip_file(meta_path_str, rom_info)) {
         debugf("[META] load_rom_meta_from_file: loaded as ZIP file\n");
         path_free(rom_info_meta_path);
         return;
@@ -1194,7 +1199,7 @@ static void load_rom_meta_from_file (path_t *path, rom_info_t *rom_info) {
     path_ext_replace(rom_info_meta_path, "metadata.ini");
     meta_path_str = path_get(rom_info_meta_path);
 
-    if (!file_exists(path_get(rom_info_meta_path))) {
+    if (!beside_rom || !file_exists(path_get(rom_info_meta_path))) {
         debugf("[META] load_rom_meta_from_file: metadata.ini not found at '%s'\n", meta_path_str);
         // If that file does not exist, fall back to the shared metadata database using the
         // game code (or homebrew title), matching how boxart/metadata images are resolved.
@@ -1841,7 +1846,7 @@ bool rom_info_needs_exported_config(const rom_info_t *rom_info) {
            rom_info->settings.clear_rdram_enabled;
 }
 
-rom_err_t rom_config_load (path_t *path, rom_info_t *rom_info) {
+static rom_err_t load_info (path_t *path, rom_info_t *rom_info, bool settings, bool beside_rom) {
     FILE *f;
     rom_header_t rom_header;
     
@@ -1869,10 +1874,12 @@ rom_err_t rom_config_load (path_t *path, rom_info_t *rom_info) {
            rom_info->game_code[0], rom_info->game_code[1], rom_info->game_code[2], rom_info->game_code[3],
            rom_info->cic_type);
 
-    load_rom_config_from_file(path, rom_info);
+    if (settings) {
+        load_rom_config_from_file(path, rom_info);
+    }
 
     // Try to load metadata from external .meta file first, then from embedded ZIP
-    load_rom_meta_from_file(path, rom_info);
+    load_rom_meta_from_file(path, rom_info, beside_rom);
     debugf("[META] rom_config_load: after load_rom_meta_from_file, name='%s'\\n", rom_info->meta.name);
     
     // If external .meta load found nothing (name is still empty), try embedded metadata
@@ -1887,4 +1894,12 @@ rom_err_t rom_config_load (path_t *path, rom_info_t *rom_info) {
     debugf("[META] rom_config_load: complete\\n");
 
     return ROM_OK;
+}
+
+rom_err_t rom_config_load (path_t *path, rom_info_t *rom_info) {
+    return load_info(path, rom_info, true, true);
+}
+
+rom_err_t rom_info_load (path_t *path, rom_info_t *rom_info, bool beside_rom) {
+    return load_info(path, rom_info, false, beside_rom);
 }

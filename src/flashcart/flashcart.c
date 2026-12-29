@@ -18,6 +18,7 @@
 #include "ed64_pro/ed64_pro.h"
 #include "64drive/64drive.h"
 #include "sc64/sc64.h"
+#include "sd_card.h"
 
 /** @brief Save sizes for different flashcart save types. */
 static const size_t SAVE_SIZE[__FLASHCART_SAVE_TYPE_END] = {
@@ -138,13 +139,6 @@ static flashcart_t *flashcart = &((flashcart_t) {
     .set_next_boot_mode = NULL,
 });
 
-#ifdef NDEBUG
-    // HACK: libdragon mocks every debug function if NDEBUG flag is enabled.
-    //       Code below reverts that and point to real function instead.
-    #undef debug_init_sdfs
-    bool debug_init_sdfs (const char *prefix, int npart);
-#endif
-
 /**
  * @brief Convert a flashcart error code to a human-readable message.
  * 
@@ -207,7 +201,7 @@ flashcart_err_t flashcart_init (const char **storage_prefix) {
     }
 
     *storage_prefix = "sd:/";
-    bool sd_card_initialized = debug_init_sdfs(*storage_prefix, -1);
+    bool sd_card_initialized = sd_card_init(*storage_prefix);
 
     switch (cart_type) {
         case CART_CI:   // 64drive

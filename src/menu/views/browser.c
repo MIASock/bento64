@@ -709,6 +709,11 @@ static void process (menu_t *menu) {
             );
         }
         sound_play_effect(SFX_EXIT);
+    } else if (menu->actions.back) {
+        menu->home.in_files = false;
+        menu->home.rescan = true; // Files may have been deleted or extracted
+        menu->next_mode = MENU_MODE_HOME;
+        sound_play_effect(SFX_EXIT);
     } else if (menu->actions.options && menu->browser.entry) {
         ui_components_context_menu_show(menu->browser.archive ? &archive_context_menu : &entry_context_menu);
         sound_play_effect(SFX_SETTING);
@@ -762,12 +767,12 @@ static void draw (menu_t *menu, surface_t *d) {
         ALIGN_LEFT, VALIGN_TOP,
         "%s\n"
         "%s\n"
-        "^%02XB: Back^00",
+        "B: %s",
         menu->browser.entries == 0 ? "" : action,
         menu->load.rom_patch_selecting_rom ? "^00L|Z: Cancel patch^00" : "",
         path_is_root(menu->browser.directory) && !menu->load.rom_patch_selecting_rom
-            ? STL_GRAY
-            : STL_DEFAULT
+            ? "Home"
+            : "Back"
     );
 
     ui_components_actions_bar_text_draw(

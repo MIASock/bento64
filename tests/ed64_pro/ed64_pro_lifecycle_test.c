@@ -143,9 +143,9 @@ bool daisydrive_init_sdfs (const char *prefix, int max_files) {
 /**
  * @brief Simulate libcart detection while checking the legacy SD mount arguments.
  */
-bool debug_init_sdfs (const char *prefix, int npart) {
+bool sd_card_init (const char *prefix) {
     spy.sdfs++;
-    TEST_CHECK(strcmp(prefix, "sd:/") == 0 && npart == -1);
+    TEST_CHECK(strcmp(prefix, "sd:/") == 0);
     cart_type = spy.detected_cart;
     return spy.sdfs_ok;
 }

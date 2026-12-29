@@ -21,10 +21,15 @@
 #include "bookkeeping.h"
 
 
+/** @brief Frames per second in all views that don't set their own limit */
+#define MENU_FPS_LIMIT (30.0f)
+
+
 /** @brief Menu mode enumeration */
 typedef enum {
     MENU_MODE_NONE,
     MENU_MODE_STARTUP,
+    MENU_MODE_HOME,
     MENU_MODE_BROWSER,
     MENU_MODE_FILE_INFO,
     MENU_MODE_SYSTEM_INFO,
@@ -132,7 +137,23 @@ typedef struct {
     } browser;
 
     struct {
+        /** @brief The file browser was opened from the home screen. While this is not set, views
+         * that go back to the browser end up on the home screen instead. */
+        bool in_files;
+        /** @brief Search the card for games when the home screen opens. */
+        bool rescan;
+        /** @brief Delete the ready-made covers when the home screen opens. */
+        bool forget_covers;
+        /** @brief Open the home screen again, to use changed settings. */
+        bool reload;
+    } home;
+
+    struct {
         path_t *rom_path;
+        /** @brief ROM chosen on the home screen, NULL to use the browser, history or favorites. */
+        path_t *direct_path;
+        /** @brief Start the ROM without waiting on the ROM information screen. */
+        bool direct_start;
         rom_info_t rom_info;
         disk_slot_t disk_slots;
         int32_t load_history_id;

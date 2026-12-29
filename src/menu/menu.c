@@ -37,8 +37,6 @@
 #define MENU_CACHE_DIRECTORY        "cache"
 #define BACKGROUND_CACHE_FILE       "background.data"
 
-#define FPS_LIMIT                   (30.0f)
-
 static menu_t *menu;
 
 static bool interlaced = true;
@@ -114,7 +112,7 @@ static void menu_init (boot_params_t *boot_params) {
         }
     }
     
-    display_set_fps_limit(FPS_LIMIT);
+    display_set_fps_limit(MENU_FPS_LIMIT);
 
     path_push(path, MENU_CACHE_DIRECTORY);
     directory_create(path_get(path));
@@ -165,6 +163,7 @@ static void menu_deinit (menu_t *menu) {
 
     path_free(menu->load.disk_slots.primary.disk_path);
     path_free(menu->load.rom_path);
+    path_free(menu->load.direct_path);
     path_free(menu->load.rom_patch_path);
     for (int i = 0; i < menu->browser.entries; i++) {
         free(menu->browser.list[i].name);
@@ -196,6 +195,7 @@ typedef const struct {
 
 static view_t menu_views[] = {
     { MENU_MODE_STARTUP, view_startup_init, view_startup_display },
+    { MENU_MODE_HOME, view_home_init, view_home_display },
     { MENU_MODE_BROWSER, view_browser_init, view_browser_display },
     { MENU_MODE_FILE_INFO, view_file_info_init, view_file_info_display },
     { MENU_MODE_SYSTEM_INFO, view_system_info_init, view_system_info_display },
@@ -264,6 +264,10 @@ void menu_run (boot_params_t *boot_params) {
             }
 
             while (menu->mode != menu->next_mode) {
+                if (menu->next_mode == MENU_MODE_BROWSER && !menu->home.in_files) {
+                    menu->next_mode = MENU_MODE_HOME;
+                }
+
                 bool pak_owned =
                     menu->next_mode == MENU_MODE_BOOT ||
                     menu->next_mode == MENU_MODE_CONTROLLER_PAKFS ||
@@ -296,6 +300,9 @@ void menu_run (boot_params_t *boot_params) {
 
         png_decoder_poll();
         jpeg_decoder_poll();
+        if (menu->mode == MENU_MODE_HOME) {
+            view_home_poll(menu);
+        }
 
         usb_comm_poll(menu);
     }

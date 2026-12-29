@@ -109,7 +109,7 @@ void view_startup_init (menu_t *menu) {
         menu->next_mode = MENU_MODE_CREDITS;
     }
     else {
-        menu->next_mode = MENU_MODE_BROWSER;
+        menu->next_mode = MENU_MODE_HOME;
     }
 }
 
