@@ -16,7 +16,7 @@
 
 #include "game_library.h"
 
-/** @brief Most filters that can be saved. */
+/** @brief Most filters that can be saved in one place. */
 #define SAVED_FILTERS       (12)
 
 /** @brief Regions to choose from. */
@@ -34,13 +34,20 @@ typedef struct {
     game_region_t region;
     bool one_each;              /**< Only show the best version of every game */
     game_region_t first;        /**< Region that is preferred then */
+    game_system_t system;
 } game_filter_t;
 
-/** @brief Filter of the N64 tab and the filters among the favorites. */
+/** @brief Saved filters. */
 typedef struct {
-    game_filter_t current;
     game_filter_t saved[SAVED_FILTERS];
     int count;
+} game_filter_list_t;
+
+/** @brief Filters of the tabs with all games of a system, and the ones that were saved. */
+typedef struct {
+    game_filter_t current[SYSTEM_COUNT];
+    game_filter_list_t favorites;
+    game_filter_list_t sidebar;     /**< Each of them has a tab */
 } game_filters_t;
 
 /** @brief Get the region letter of a game as in game codes, for example 'E' for North America. 0 if unknown. */
@@ -72,7 +79,7 @@ void game_version_label (const game_t *game, char *label, size_t size);
  */
 void game_versions_update (void);
 
-/** @brief Whether a filter shows all games. */
+/** @brief Whether a filter shows all games of its system. */
 bool game_filter_is_empty (const game_filter_t *filter);
 
 /** @brief Whether two filters show the same games. */
@@ -91,13 +98,13 @@ void game_filter_name (const game_filter_t *filter, const char **line1, const ch
 int game_filter_apply (const game_filter_t *filter, int *result);
 
 /** @brief Find a filter among the saved ones. Returns -1 if it is not there. */
-int game_filters_find (const game_filters_t *filters, const game_filter_t *filter);
+int game_filters_find (const game_filter_list_t *list, const game_filter_t *filter);
 
 /** @brief Save a filter. Returns false if there is no space for it. */
-bool game_filters_add (game_filters_t *filters, const game_filter_t *filter);
+bool game_filters_add (game_filter_list_t *list, const game_filter_t *filter);
 
 /** @brief Remove a saved filter. */
-void game_filters_remove (game_filters_t *filters, int index);
+void game_filters_remove (game_filter_list_t *list, int index);
 
 /** @brief Read the filters from a file. Without a file there are none. */
 void game_filters_load (game_filters_t *filters, const char *path);

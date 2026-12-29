@@ -1,6 +1,6 @@
 /**
  * @file game_library.c
- * @brief Finds the N64 games on the card and keeps a sorted list of them.
+ * @brief Finds the games on the card and keeps a sorted list of them.
  * @ingroup menu
  */
 
@@ -35,7 +35,7 @@
 #define FNV_OFFSET              (0xCBF29CE484222325ULL)
 #define FNV_PRIME               (0x100000001B3ULL)
 
-#define ART_KEY_HOMEBREW        (1ULL << 63)
+#define ART_KEY_HASH            (1ULL << 63)
 
 #define GAME_FLAGS_SAVED        (GAME_FLAG_HEADER | GAME_FLAG_HIDDEN | GAME_FLAG_TALL)
 
@@ -74,7 +74,27 @@ typedef struct {
 } game_scan_t;
 
 
-static const char *rom_extensions[] = { "z64", "n64", "v64", "rom", NULL };
+typedef struct {
+    const char *extension;
+    game_system_t system;
+    const char *art_folder;
+} rom_type_t;
+
+static const rom_type_t rom_types[] = {
+    { "z64", SYSTEM_N64, NULL },
+    { "n64", SYSTEM_N64, NULL },
+    { "v64", SYSTEM_N64, NULL },
+    { "rom", SYSTEM_N64, NULL },
+    { "sfc", SYSTEM_SNES, "snes" },
+    { "smc", SYSTEM_SNES, "snes" },
+    { "nes", SYSTEM_NES, "nes" },
+    // The same name can be a different game on another handheld or console, so these don't share a folder
+    { "gb", SYSTEM_GB, "gb" },
+    { "gbc", SYSTEM_GB, "gbc" },
+    { "sms", SYSTEM_SEGA, "sms" },
+    { "gg", SYSTEM_SEGA, "gg" },
+    { "sg", SYSTEM_SEGA, "sg" },
+};
 
 // The menu's own folders hold emulators and disk system files, which are ROMs but not games
 static const char *skipped_root_dirs[] = { "menu", "ED64", "ED64P", "System Volume Information", NULL };
@@ -160,6 +180,28 @@ static bool list_add_dir (game_list_t *list, const char *path, size_t length) {
     return true;
 }
 
+static bool matches_any (const char *name, const char *const *list) {
+    for (int i = 0; list[i]; i++) {
+        if (strcasecmp(name, list[i]) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static const rom_type_t *find_rom_type (const char *name) {
+    const char *extension = strrchr(name, '.');
+    if (!extension) {
+        return NULL;
+    }
+    for (size_t i = 0; i < sizeof(rom_types) / sizeof(rom_types[0]); i++) {
+        if (strcasecmp(extension + 1, rom_types[i].extension) == 0) {
+            return &rom_types[i];
+        }
+    }
+    return NULL;
+}
+
 static game_t *list_add_game (game_list_t *list, int dir, const char *name, size_t length, uint32_t size) {
     if (list->game_count >= max_games) {
         list->truncated = true;
@@ -186,24 +228,17 @@ static game_t *list_add_game (game_list_t *list, int dir, const char *name, size
     }
     game->dir = dir;
     game->size = size;
+    game->system = find_rom_type(game->name)->system;
+    if (game->system != SYSTEM_N64) {
+        // Their headers have nothing that box art could be found with
+        game->flags = GAME_FLAG_HEADER;
+        const char *revision = strstr(name, "(Rev ");
+        game->version = revision ? atoi(revision + strlen("(Rev ")) : 0;
+    }
     list->game_count++;
     return game;
 }
 
-
-static bool matches_any (const char *name, const char *const *list) {
-    for (int i = 0; list[i]; i++) {
-        if (strcasecmp(name, list[i]) == 0) {
-            return true;
-        }
-    }
-    return false;
-}
-
-static bool is_rom_name (const char *name) {
-    const char *extension = strrchr(name, '.');
-    return extension && matches_any(extension + 1, rom_extensions);
-}
 
 /** @brief Length of an article at the start of a string, with the space after it. */
 static size_t article_length (const char *string) {
@@ -328,7 +363,10 @@ static int compare_games (const void *pa, const void *pb) {
     const game_t *a = pa;
     const game_t *b = pb;
 
-    int order = game_title_compare(a->title, b->title);
+    int order = (int)(a->system) - (int)(b->system);
+    if (order == 0) {
+        order = game_title_compare(a->title, b->title);
+    }
     if (order == 0) {
         order = compare_names(a->name, b->name);
     }
@@ -503,7 +541,7 @@ static void scan_entry (const char *dir) {
         scan.info_files = true;
         return;
     }
-    if (!is_rom_name(name) || (is_root && matches_any(name, skipped_root_files))) {
+    if (!find_rom_type(name) || (is_root && matches_any(name, skipped_root_files))) {
         return;
     }
     if (scan.info.d_size >= 0 && scan.info.d_size < ROM_MIN_SIZE) {
@@ -783,7 +821,16 @@ bool game_is_homebrew (const game_t *game) {
     return game->code[1] == 'E' && game->code[2] == 'D';
 }
 
+const char *game_get_art_folder (const game_t *game) {
+    return find_rom_type(game->name)->art_folder;
+}
+
 uint64_t game_get_art_key (const game_t *game) {
+    const char *folder = game_get_art_folder(game);
+    if (folder) {
+        uint64_t key = fnv_add(FNV_OFFSET, folder, strlen(folder));
+        return fnv_add(key, game->name, strrchr(game->name, '.') - game->name) | ART_KEY_HASH;
+    }
     if (!(game->flags & GAME_FLAG_HEADER) || game->code[0] == '\0') {
         return 0;
     }
@@ -791,7 +838,7 @@ uint64_t game_get_art_key (const game_t *game) {
         if (!game->header_title) {
             return 0;
         }
-        return fnv_add(FNV_OFFSET, game->header_title, strlen(game->header_title)) | ART_KEY_HOMEBREW;
+        return fnv_add(FNV_OFFSET, game->header_title, strlen(game->header_title)) | ART_KEY_HASH;
     }
     uint64_t key = 0;
     for (size_t i = 0; i < sizeof(game->code); i++) {
@@ -927,7 +974,7 @@ static bool cache_read_list (cache_io_t *io, game_list_t *list) {
         cache_read(io, code, sizeof(code));
 
         int length = cache_read_string(io, string, MAX_NAME_LENGTH + 1);
-        if (length <= 0 || dir >= dir_count) {
+        if (length <= 0 || dir >= dir_count || !find_rom_type(string)) {
             return false;
         }
         game_t *game = list_add_game(list, dir, string, length, size);
@@ -935,7 +982,7 @@ static bool cache_read_list (cache_io_t *io, game_list_t *list) {
             return false;
         }
         memcpy(game->code, code, sizeof(code));
-        game->flags = flags & GAME_FLAGS_SAVED;
+        game->flags |= flags & GAME_FLAGS_SAVED;
         game->version = version;
 
         length = cache_read_string(io, string, ROM_HEADER_TITLE_LENGTH + 1);

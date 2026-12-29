@@ -65,6 +65,9 @@ typedef struct {
     /** @brief Keep the home screen away from the edges of the picture, which old TVs hide */
     bool home_old_tv;
 
+    /** @brief Systems without a tab on the home screen, one bit for each game_system_t */
+    int home_hidden_systems;
+
     /** @brief Enable Background music */
     bool bgm_enabled;
 

@@ -310,6 +310,14 @@ static FILE *open_art (const game_t *game) {
     char subdirectory[48];
     FILE *f;
 
+    const char *folder = game_get_art_folder(game);
+    if (folder) {
+        char path[320];
+        snprintf(path, sizeof(path), "%s" METADATA_BASE_DIRECTORY "/%s/%.*s.png", cache.storage_prefix, folder,
+            (int)(strrchr(game->name, '.') - game->name), game->name);
+        return fopen(path, "rb");
+    }
+
     if (game_is_homebrew(game)) {
         snprintf(subdirectory, sizeof(subdirectory), HOMEBREW_ID_SUBDIRECTORY "/%s", game->header_title);
         return open_art_in(METADATA_BASE_DIRECTORY, subdirectory);
@@ -369,8 +377,8 @@ static bool job_start_decoder (job_t *job, size_t size) {
         return false;
     }
 
-    // Between the shapes of a wide and a tall cover there is a square
-    set_tall(job->game, header.width < header.height);
+    // Game Boy boxes are squares give or take a few pixels, all of them have to end up with the same shape
+    set_tall(job->game, header.width * 10 < header.height * 9);
     job->part_count = game_is_tall(job->game) ? 2 : 1;
     if (!cover_image_begin(&job->image, header.width, header.height, cache.width, cache.height * job->part_count)) {
         return false;

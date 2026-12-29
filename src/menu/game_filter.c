@@ -59,6 +59,14 @@ static const struct {
     { "Netherlands", 'H' }, { "Scandinavia", 'W' }, { "Sweden", 'W' },
 };
 
+static const char *system_keys[SYSTEM_COUNT] = {
+    [SYSTEM_N64] = "n64",
+    [SYSTEM_SNES] = "snes",
+    [SYSTEM_NES] = "nes",
+    [SYSTEM_GB] = "gb",
+    [SYSTEM_SEGA] = "sega",
+};
+
 static const char *region_keys[REGION_COUNT] = {
     [REGION_ALL] = "all",
     [REGION_US] = "us",
@@ -148,6 +156,10 @@ static char letter_from_name (const char *name) {
 
 static bool has_code (const game_t *game) {
     return (game->flags & GAME_FLAG_HEADER) && game->code[0] != '\0' && !game_is_homebrew(game);
+}
+
+static bool has_version (const game_t *game) {
+    return has_code(game) || game->system != SYSTEM_N64;
 }
 
 char game_region_letter (const game_t *game) {
@@ -274,7 +286,7 @@ void game_versions_update (void) {
         if (game->flags & GAME_FLAG_HIDDEN) {
             continue;
         }
-        if (before && game_title_compare(before->title, game->title) == 0) {
+        if (before && before->system == game->system && game_title_compare(before->title, game->title) == 0) {
             game->group = before->group;
         }
         before = game;
@@ -327,7 +339,7 @@ void game_versions_update (void) {
             game_t *other = game_library_get(j);
             game->flags |= GAME_FLAG_VERSIONS;
             other->flags |= GAME_FLAG_VERSIONS;
-            if (has_code(game) && has_code(other) && game->version != other->version && same_label(game, other)) {
+            if (has_version(game) && has_version(other) && game->version != other->version && same_label(game, other)) {
                 game->flags |= GAME_FLAG_SHOW_VERSION;
                 other->flags |= GAME_FLAG_SHOW_VERSION;
             }
@@ -346,7 +358,7 @@ bool game_filter_is_empty (const game_filter_t *filter) {
 }
 
 bool game_filter_equal (const game_filter_t *a, const game_filter_t *b) {
-    if (a->region != b->region || a->one_each != b->one_each) {
+    if (a->system != b->system || a->region != b->region || a->one_each != b->one_each) {
         return false;
     }
     // The preferred region only matters if there are several
@@ -405,7 +417,7 @@ int game_filter_apply (const game_filter_t *filter, int *result) {
         game_region_t first = (filter->region != REGION_ALL) ? filter->region : filter->first;
         for (int i = 0; i < count; i++) {
             const game_t *game = game_library_get(i);
-            if ((game->flags & GAME_FLAG_HIDDEN) || !game_is_from(game, filter->region)) {
+            if (game->system != filter->system || (game->flags & GAME_FLAG_HIDDEN) || !game_is_from(game, filter->region)) {
                 continue;
             }
             int rating = (game->flags & GAME_FLAG_VERSIONS) ? rate(game, first) : 0;
@@ -418,7 +430,7 @@ int game_filter_apply (const game_filter_t *filter, int *result) {
 
     for (int i = 0; i < count; i++) {
         const game_t *game = game_library_get(i);
-        if ((game->flags & GAME_FLAG_HIDDEN) || !game_is_from(game, filter->region)
+        if (game->system != filter->system || (game->flags & GAME_FLAG_HIDDEN) || !game_is_from(game, filter->region)
                 || (best && best[game->group].game != i + 1)) {
             continue;
         }
@@ -431,32 +443,32 @@ int game_filter_apply (const game_filter_t *filter, int *result) {
     return found;
 }
 
-int game_filters_find (const game_filters_t *filters, const game_filter_t *filter) {
-    for (int i = 0; i < filters->count; i++) {
-        if (game_filter_equal(&filters->saved[i], filter)) {
+int game_filters_find (const game_filter_list_t *list, const game_filter_t *filter) {
+    for (int i = 0; i < list->count; i++) {
+        if (game_filter_equal(&list->saved[i], filter)) {
             return i;
         }
     }
     return -1;
 }
 
-bool game_filters_add (game_filters_t *filters, const game_filter_t *filter) {
-    if (game_filters_find(filters, filter) >= 0) {
+bool game_filters_add (game_filter_list_t *list, const game_filter_t *filter) {
+    if (game_filters_find(list, filter) >= 0) {
         return true;
     }
-    if (filters->count >= SAVED_FILTERS) {
+    if (list->count >= SAVED_FILTERS) {
         return false;
     }
-    filters->saved[filters->count++] = *filter;
+    list->saved[list->count++] = *filter;
     return true;
 }
 
-void game_filters_remove (game_filters_t *filters, int index) {
-    if (index < 0 || index >= filters->count) {
+void game_filters_remove (game_filter_list_t *list, int index) {
+    if (index < 0 || index >= list->count) {
         return;
     }
-    filters->count--;
-    memmove(&filters->saved[index], &filters->saved[index + 1], (filters->count - index) * sizeof(filters->saved[0]));
+    list->count--;
+    memmove(&list->saved[index], &list->saved[index + 1], (list->count - index) * sizeof(list->saved[0]));
 }
 
 static game_region_t region_from_key (const char *key, size_t length, game_region_t fallback) {
@@ -468,10 +480,18 @@ static game_region_t region_from_key (const char *key, size_t length, game_regio
     return fallback;
 }
 
-/** @brief Read a filter such as "japan", "europe, one" or "all, one, us first". */
+/** @brief Read a filter such as "japan", "europe, one", "all, one, us first" or "snes japan". */
 static game_filter_t filter_parse (const char *text) {
     game_filter_t filter = { .region = REGION_ALL, .first = REGION_US };
     size_t length = strcspn(text, ", ");
+    for (int i = SYSTEM_N64 + 1; i < SYSTEM_COUNT; i++) {
+        if (length == strlen(system_keys[i]) && strncmp(text, system_keys[i], length) == 0) {
+            filter.system = i;
+            text += length + strspn(text + length, " ");
+            length = strcspn(text, ", ");
+            break;
+        }
+    }
     filter.region = region_from_key(text, length, REGION_ALL);
     filter.one_each = strstr(text, "one") != NULL;
     const char *comma = strrchr(text, ',');
@@ -486,29 +506,51 @@ static game_filter_t filter_parse (const char *text) {
 }
 
 static void filter_format (const game_filter_t *filter, char *text, size_t size) {
-    snprintf(text, size, "%s", region_keys[filter->region]);
+    // N64 filters have been saved without a system before there were others
+    const char *system = (filter->system == SYSTEM_N64) ? "" : system_keys[filter->system];
+    const char *space = (filter->system == SYSTEM_N64) ? "" : " ";
+    snprintf(text, size, "%s%s%s", system, space, region_keys[filter->region]);
     if (filter->one_each) {
-        snprintf(text, size, "%s, one, %s first", region_keys[filter->region], region_keys[filter->first]);
+        snprintf(text, size, "%s%s%s, one, %s first", system, space, region_keys[filter->region], region_keys[filter->first]);
+    }
+}
+
+static void list_load (game_filter_list_t *list, ini_t *ini, const char *name) {
+    for (int i = 0; i < SAVED_FILTERS; i++) {
+        char key[24];
+        snprintf(key, sizeof(key), "%s_%d", name, i);
+        game_filter_t filter = filter_parse(ini_get_string(ini, SECTION, key, "all"));
+        if (!game_filter_is_empty(&filter)) {
+            game_filters_add(list, &filter);
+        }
+    }
+}
+
+static void list_store (const game_filter_list_t *list, ini_t *ini, const char *name) {
+    for (int i = 0; i < list->count; i++) {
+        char key[24], text[48];
+        snprintf(key, sizeof(key), "%s_%d", name, i);
+        filter_format(&list->saved[i], text, sizeof(text));
+        ini_set_string(ini, SECTION, key, text);
     }
 }
 
 void game_filters_load (game_filters_t *filters, const char *path) {
     memset(filters, 0, sizeof(*filters));
-    filters->current.first = REGION_US;
+    for (int i = 0; i < SYSTEM_COUNT; i++) {
+        filters->current[i] = (game_filter_t) { .region = REGION_ALL, .first = REGION_US, .system = i };
+    }
 
     ini_t *ini = ini_try_load(path);
     if (!ini) {
         return;
     }
-    filters->current = filter_parse(ini_get_string(ini, SECTION, "n64", "all"));
-    for (int i = 0; i < SAVED_FILTERS; i++) {
-        char key[24];
-        snprintf(key, sizeof(key), "favorite_%d", i);
-        game_filter_t filter = filter_parse(ini_get_string(ini, SECTION, key, "all"));
-        if (!game_filter_is_empty(&filter)) {
-            game_filters_add(filters, &filter);
-        }
+    for (int i = 0; i < SYSTEM_COUNT; i++) {
+        filters->current[i] = filter_parse(ini_get_string(ini, SECTION, system_keys[i], "all"));
+        filters->current[i].system = i;
     }
+    list_load(&filters->favorites, ini, "favorite");
+    list_load(&filters->sidebar, ini, "sidebar");
     ini_free(ini);
 }
 
@@ -518,14 +560,12 @@ bool game_filters_store (const game_filters_t *filters, const char *path) {
         return false;
     }
     char text[48];
-    filter_format(&filters->current, text, sizeof(text));
-    ini_set_string(ini, SECTION, "n64", text);
-    for (int i = 0; i < filters->count; i++) {
-        char key[24];
-        snprintf(key, sizeof(key), "favorite_%d", i);
-        filter_format(&filters->saved[i], text, sizeof(text));
-        ini_set_string(ini, SECTION, key, text);
+    for (int i = 0; i < SYSTEM_COUNT; i++) {
+        filter_format(&filters->current[i], text, sizeof(text));
+        ini_set_string(ini, SECTION, system_keys[i], text);
     }
+    list_store(&filters->favorites, ini, "favorite");
+    list_store(&filters->sidebar, ini, "sidebar");
     bool ok = ini_save(ini, path);
     ini_free(ini);
     return ok;

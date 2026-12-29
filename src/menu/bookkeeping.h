@@ -18,6 +18,7 @@ typedef enum {
     BOOKKEEPING_TYPE_ROM, /**< ROM item */
     BOOKKEEPING_TYPE_DISK, /**< Disk item */
     BOOKKEEPING_TYPE_PATCH, /**< ROM patch item with base ROM */
+    BOOKKEEPING_TYPE_EMULATOR, /**< ROM item for an emulator */
 } bookkeeping_item_types_t;
 
 /** @brief Bookkeeping item structure */

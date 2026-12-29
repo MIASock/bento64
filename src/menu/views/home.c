@@ -40,6 +40,7 @@
 #define BAR_WIDTH               (76)
 #define TAB_Y                   (76)
 #define TAB_STEP                (37)
+#define TAB_ROWS                (10)
 
 #define ZOOM                    (0.13f)
 #define ZOOM_BORDER             (4)
@@ -74,22 +75,33 @@
 typedef enum {
     TAB_RECENT,
     TAB_FAVORITES,
-    TAB_N64,
+    TAB_N64, // The tabs of the systems are in the order of game_system_t
+    TAB_SNES,
+    TAB_NES,
+    TAB_GB,
+    TAB_SEGA,
     TAB_FILES,
     TAB_SETTINGS,
-    TAB_COUNT,
+    TAB_FILTERS, // One for each filter that can be saved in the sidebar
+    TAB_COUNT = TAB_FILTERS + SAVED_FILTERS,
 } tab_t;
 
 typedef struct {
     const char *name;
     const char *label;          // Text on the tab, or
     const char *icon;           // picture on the tab
+    game_system_t system;
+    const char *files;          // ROMs of the system, NULL on the other tabs
 } tab_info_t;
 
-static const tab_info_t tabs[TAB_COUNT] = {
+static const tab_info_t tabs[TAB_FILTERS] = {
     [TAB_RECENT] = { .name = "Recent", .icon = "icon_recent" },
     [TAB_FAVORITES] = { .name = "Favorites", .icon = "icon_favorites" },
-    [TAB_N64] = { .name = "Nintendo 64", .label = "N64" },
+    [TAB_N64] = { .name = "Nintendo 64", .label = "N64", .system = SYSTEM_N64, .files = ".z64, .n64 or .v64" },
+    [TAB_SNES] = { .name = "Super Nintendo", .label = "SNES", .system = SYSTEM_SNES, .files = ".sfc or .smc" },
+    [TAB_NES] = { .name = "Nintendo (NES)", .label = "NES", .system = SYSTEM_NES, .files = ".nes" },
+    [TAB_GB] = { .name = "Game Boy", .label = "GB", .system = SYSTEM_GB, .files = ".gb or .gbc" },
+    [TAB_SEGA] = { .name = "Sega", .label = "SEGA", .system = SYSTEM_SEGA, .files = ".sms, .gg or .sg" },
     [TAB_FILES] = { .name = "Files", .icon = "icon_files" },
     [TAB_SETTINGS] = { .name = "Settings", .icon = "icon_settings" },
 };
@@ -101,7 +113,8 @@ typedef enum {
     SETTING_INFO,
     SETTING_EDGES,
     SETTING_RESCAN,
-    SETTING_COUNT,
+    SETTING_SYSTEMS, // One for each system except the N64
+    SETTING_COUNT = SETTING_SYSTEMS + SYSTEM_COUNT - 1,
 } setting_t;
 
 typedef enum {
@@ -121,7 +134,8 @@ typedef enum {
 typedef enum {
     FILTER_ROW_REGION,
     FILTER_ROW_VERSIONS,
-    FILTER_ROW_SAVE,
+    FILTER_ROW_FAVORITES,
+    FILTER_ROW_SIDEBAR,
     FILTER_ROW_RESET,
     FILTER_ROW_COUNT,
 } filter_row_t;
@@ -149,7 +163,7 @@ typedef struct {
 
 static struct {
     sprite_t *disc44, *disc22, *pill, *tab, *ring, *corner, *up, *star, *shadow, *filter;
-    sprite_t *icons[TAB_COUNT];
+    sprite_t *icons[TAB_FILTERS];
 } sprites;
 
 static bool started;            // The library and the sprites are only loaded once
@@ -158,9 +172,11 @@ static uint32_t seen_generation;
 
 static layout_t layout;
 static tab_t tab = TAB_N64;
+static tab_t sidebar[TAB_COUNT]; // The tabs that are shown, from top to bottom
+static int sidebar_count;
 static bool bar_focused;
 static int selected[TAB_COUNT];
-static char selected_path[GAME_PATH_LENGTH]; // Finds the selected N64 game again in a new list
+static char selected_path[GAME_PATH_LENGTH]; // Finds the selected game again in a new list
 static int *items;              // Games on the current tab as library indexes, or -1 - n for saved filter n
 static int item_count;
 static cover_flow_t flow;       // Places of the games on the wall
@@ -170,7 +186,7 @@ static uint32_t seen_shapes;
 static game_filters_t filters;
 static bool filters_changed;    // They still have to be saved
 static int filter_counts[SAVED_FILTERS];
-static int game_count;          // All games that can be shown, without a filter
+static int game_count;          // All games of the system that can be shown, without a filter
 static int open_filter = -1;    // Saved filter that is open on the favorites tab
 static uint32_t seen_headers;
 static float versions_time;
@@ -429,8 +445,21 @@ static rdpq_paragraph_t *label_cache_get (const char *label) {
 
 /* ---- list of games ---- */
 
+/** @brief Whether the tab has all games of one system. */
+static bool is_system_tab (tab_t which) {
+    return which < TAB_FILTERS && tabs[which].files != NULL;
+}
+
+static bool is_filter_tab (tab_t which) {
+    return which >= TAB_FILTERS;
+}
+
 static bool tab_has_games (void) {
-    return tab == TAB_RECENT || tab == TAB_FAVORITES || tab == TAB_N64;
+    return tab == TAB_RECENT || tab == TAB_FAVORITES || is_system_tab(tab) || is_filter_tab(tab);
+}
+
+static game_filter_t *system_filter (void) {
+    return &filters.current[tabs[tab].system];
 }
 
 /** @brief Get the game on a tile. NULL if it is a saved filter. */
@@ -455,10 +484,13 @@ static bool in_favorites (void) {
 
 /** @brief Get the filter that is used for the current list, NULL if there is none. */
 static const game_filter_t *active_filter (void) {
-    if (tab == TAB_N64 && !game_filter_is_empty(&filters.current)) {
-        return &filters.current;
+    if (is_system_tab(tab) && !game_filter_is_empty(system_filter())) {
+        return system_filter();
     }
-    return (tab == TAB_FAVORITES && open_filter >= 0) ? &filters.saved[open_filter] : NULL;
+    if (is_filter_tab(tab)) {
+        return &filters.sidebar.saved[tab - TAB_FILTERS];
+    }
+    return (tab == TAB_FAVORITES && open_filter >= 0) ? &filters.favorites.saved[open_filter] : NULL;
 }
 
 static int entry_count (void) {
@@ -487,7 +519,7 @@ static float scroll_target (void) {
 }
 
 static void remember_selected (void) {
-    game_t *game = (tab == TAB_N64) ? selected_game() : NULL;
+    game_t *game = (is_system_tab(tab) || is_filter_tab(tab)) ? selected_game() : NULL;
     if (game) {
         game_library_get_path(game, selected_path, sizeof(selected_path));
     }
@@ -501,7 +533,7 @@ static void clear_zooms (void) {
 
 static void add_bookkeeping_items (const bookkeeping_item_t *list, int count) {
     for (int i = 0; i < count; i++) {
-        if (list[i].bookkeeping_type != BOOKKEEPING_TYPE_ROM || !path_has_value(list[i].primary_path)) {
+        if (!path_has_value(list[i].primary_path)) {
             continue;
         }
         int index = game_library_find(path_get(list[i].primary_path));
@@ -509,6 +541,33 @@ static void add_bookkeeping_items (const bookkeeping_item_t *list, int count) {
             items[item_count++] = index;
         }
     }
+}
+
+/** @brief List the tabs. The filters of a system are below it, even if its own tab is hidden. */
+static void build_sidebar (menu_t *menu) {
+    sidebar_count = 0;
+    sidebar[sidebar_count++] = TAB_RECENT;
+    sidebar[sidebar_count++] = TAB_FAVORITES;
+    for (int system = 0; system < SYSTEM_COUNT; system++) {
+        if (!(menu->settings.home_hidden_systems & (1 << system))) {
+            sidebar[sidebar_count++] = TAB_N64 + system;
+        }
+        for (int i = 0; i < filters.sidebar.count; i++) {
+            if (filters.sidebar.saved[i].system == system) {
+                sidebar[sidebar_count++] = TAB_FILTERS + i;
+            }
+        }
+    }
+    sidebar[sidebar_count++] = TAB_FILES;
+    sidebar[sidebar_count++] = TAB_SETTINGS;
+}
+
+static int sidebar_position (void) {
+    int position = 0;
+    while (position < sidebar_count - 1 && sidebar[position] != tab) {
+        position++;
+    }
+    return position;
 }
 
 /** @brief Fill the current tab. */
@@ -526,17 +585,17 @@ static void build_items (menu_t *menu) {
 
     if (tab == TAB_RECENT) {
         add_bookkeeping_items(menu->bookkeeping.history_items, HISTORY_COUNT);
-    } else if (tab == TAB_FAVORITES && open_filter >= 0) {
-        item_count = game_filter_apply(&filters.saved[open_filter], items);
+    } else if (is_filter_tab(tab) || (tab == TAB_FAVORITES && open_filter >= 0)) {
+        item_count = game_filter_apply(active_filter(), items);
     } else if (tab == TAB_FAVORITES) {
-        for (int i = 0; i < filters.count; i++) {
-            filter_counts[i] = game_filter_apply(&filters.saved[i], NULL);
+        for (int i = 0; i < filters.favorites.count; i++) {
+            filter_counts[i] = game_filter_apply(&filters.favorites.saved[i], NULL);
             items[item_count++] = -1 - i;
         }
         add_bookkeeping_items(menu->bookkeeping.favorite_items, FAVORITES_COUNT);
-    } else if (tab == TAB_N64) {
-        item_count = game_filter_apply(&filters.current, items);
-        game_count = game_filter_apply(&(game_filter_t) { .region = REGION_ALL }, NULL);
+    } else if (is_system_tab(tab)) {
+        item_count = game_filter_apply(system_filter(), items);
+        game_count = game_filter_apply(&(game_filter_t) { .region = REGION_ALL, .system = tabs[tab].system }, NULL);
     }
 
     if (!cover_flow_begin(&flow, item_count)) {
@@ -619,7 +678,7 @@ static void mark_favorites (menu_t *menu) {
     }
     for (int i = 0; i < FAVORITES_COUNT; i++) {
         bookkeeping_item_t *item = &menu->bookkeeping.favorite_items[i];
-        if (item->bookkeeping_type == BOOKKEEPING_TYPE_ROM && path_has_value(item->primary_path)) {
+        if (path_has_value(item->primary_path)) {
             game_t *game = game_library_get(game_library_find(path_get(item->primary_path)));
             if (game) {
                 game->flags |= GAME_FLAG_FAVORITE;
@@ -657,7 +716,7 @@ static void library_changed (menu_t *menu) {
     update_versions();
 
     build_items(menu);
-    if (tab == TAB_N64 && selected_path[0] != '\0') {
+    if ((is_system_tab(tab) || is_filter_tab(tab)) && selected_path[0] != '\0') {
         int index = game_library_find(selected_path);
         for (int i = 0; i < item_count; i++) {
             if (items[i] == index) {
@@ -678,7 +737,7 @@ static void toggle_favorite (menu_t *menu, game_t *game) {
     if (game->flags & GAME_FLAG_FAVORITE) {
         for (int i = FAVORITES_COUNT - 1; i >= 0; i--) {
             bookkeeping_item_t *item = &menu->bookkeeping.favorite_items[i];
-            if (item->bookkeeping_type == BOOKKEEPING_TYPE_ROM && path_has_value(item->primary_path)
+            if (path_has_value(item->primary_path)
                     && game_library_get(game_library_find(path_get(item->primary_path))) == game) {
                 bookkeeping_favorite_remove(&menu->bookkeeping, i);
             }
@@ -691,7 +750,8 @@ static void toggle_favorite (menu_t *menu, game_t *game) {
             return;
         }
         path_t *favorite = path_create(path);
-        bookkeeping_favorite_add(&menu->bookkeeping, favorite, NULL, BOOKKEEPING_TYPE_ROM);
+        bookkeeping_favorite_add(&menu->bookkeeping, favorite, NULL,
+            (game->system == SYSTEM_N64) ? BOOKKEEPING_TYPE_ROM : BOOKKEEPING_TYPE_EMULATOR);
         path_free(favorite);
         show_toast("Added to Favorites", 1.4f);
     }
@@ -704,14 +764,15 @@ static void toggle_favorite (menu_t *menu, game_t *game) {
     }
 }
 
-/** @brief Save a filter on the favorites tab, or remove it from there. */
-static void toggle_filter (menu_t *menu, const game_filter_t *filter) {
-    int index = game_filters_find(&filters, filter);
+/** @brief Save a filter on the favorites tab or in the sidebar, or remove it from there. */
+static void toggle_filter (menu_t *menu, game_filter_list_t *list, const game_filter_t *filter) {
+    bool in_sidebar = list == &filters.sidebar;
+    int index = game_filters_find(list, filter);
     if (index >= 0) {
-        game_filters_remove(&filters, index);
-        show_toast("Filter removed from Favorites", 1.4f);
-    } else if (game_filters_add(&filters, filter)) {
-        show_toast("Filter added to Favorites", 1.4f);
+        game_filters_remove(list, index);
+        show_toast(in_sidebar ? "Filter removed from the sidebar" : "Filter removed from Favorites", 1.4f);
+    } else if (game_filters_add(list, filter)) {
+        show_toast(in_sidebar ? "Filter added to the sidebar" : "Filter added to Favorites", 1.4f);
     } else {
         sound_play_effect(SFX_ERROR);
         show_toast("There are too many filters, remove one first", 2.4f);
@@ -719,6 +780,7 @@ static void toggle_filter (menu_t *menu, const game_filter_t *filter) {
     }
     filters_changed = true;
     save_filters(menu);
+    build_sidebar(menu);
     sound_play_effect(SFX_SETTING);
     if (in_favorites()) {
         clear_zooms();
@@ -801,12 +863,12 @@ static void details_open (game_t *game) {
     details.open = true;
     details.game = game;
     details.file = build_file_text(game, path);
-    if (game->code[0] != '\0' && !game_is_homebrew(game)) {
+    if ((game->code[0] != '\0' && !game_is_homebrew(game)) || game->system != SYSTEM_N64) {
         snprintf(details.version, sizeof(details.version), "1.%d", game->version);
     }
 
     escape(details.title, sizeof(details.title), game->title);
-    details.next_step = DETAILS_LOAD_INFO;
+    details.next_step = (game->system == SYSTEM_N64) ? DETAILS_LOAD_INFO : DETAILS_DONE;
     sound_play_effect(SFX_SETTING);
 }
 
@@ -885,7 +947,7 @@ static void open_game (menu_t *menu, game_t *game, bool start) {
     path_free(menu->load.direct_path);
     menu->load.direct_path = path_create(path);
     menu->load.direct_start = start;
-    menu->next_mode = MENU_MODE_LOAD_ROM;
+    menu->next_mode = (game->system == SYSTEM_N64) ? MENU_MODE_LOAD_ROM : MENU_MODE_LOAD_EMULATOR;
     sound_play_effect(SFX_ENTER);
 }
 
@@ -956,12 +1018,12 @@ static input_t read_input (float dt) {
     return input;
 }
 
-static void change_tab (menu_t *menu, int step) {
+static void open_tab (menu_t *menu, int position) {
     if (open_filter >= 0) {
         selected[TAB_FAVORITES] = open_filter;
         open_filter = -1;
     }
-    tab = (tab + step + TAB_COUNT) % TAB_COUNT;
+    tab = sidebar[(position + sidebar_count) % sidebar_count];
     tab_label_time = 1.6f;
     clear_zooms();
     build_items(menu);
@@ -995,7 +1057,11 @@ static void choose_setting (menu_t *menu) {
             menu->home.forget_covers = true;
             show_toast("Looking for new games and covers", 2.4f);
             break;
-        default: break;
+        default:
+            menu->settings.home_hidden_systems ^= 1 << (SYSTEM_SNES + selected[TAB_SETTINGS] - SETTING_SYSTEMS);
+            settings_save(&menu->settings);
+            build_sidebar(menu);
+            break;
     }
 }
 
@@ -1012,7 +1078,7 @@ static void show_filter (menu_t *menu, int index) {
 }
 
 static void change_filter (menu_t *menu, int step) {
-    game_filter_t *filter = &filters.current;
+    game_filter_t *filter = system_filter();
     if (panel.row == FILTER_ROW_REGION) {
         filter->region = (filter->region + step + REGION_COUNT) % REGION_COUNT;
     } else if (panel.row == FILTER_ROW_VERSIONS && filter->region != REGION_ALL) {
@@ -1030,7 +1096,7 @@ static void change_filter (menu_t *menu, int step) {
 }
 
 static void process_panel (menu_t *menu, const input_t *input) {
-    int last = game_filter_is_empty(&filters.current) ? FILTER_ROW_VERSIONS : FILTER_ROW_COUNT - 1;
+    int last = game_filter_is_empty(system_filter()) ? FILTER_ROW_VERSIONS : FILTER_ROW_COUNT - 1;
 
     if (input->b || input->start || input->c_down) {
         panel.open = false;
@@ -1046,15 +1112,22 @@ static void process_panel (menu_t *menu, const input_t *input) {
         sound_play_effect(SFX_CURSOR);
     } else if (panel.row <= FILTER_ROW_VERSIONS && (input->left || input->right || input->a)) {
         change_filter(menu, input->left ? -1 : 1);
-    } else if (panel.row == FILTER_ROW_SAVE && input->a) {
-        toggle_filter(menu, &filters.current);
+    } else if (panel.row == FILTER_ROW_FAVORITES && input->a) {
+        toggle_filter(menu, &filters.favorites, system_filter());
+    } else if (panel.row == FILTER_ROW_SIDEBAR && input->a) {
+        toggle_filter(menu, &filters.sidebar, system_filter());
     } else if (panel.row == FILTER_ROW_RESET && input->a) {
-        filters.current = (game_filter_t) { .region = REGION_ALL, .first = REGION_US };
+        *system_filter() = (game_filter_t) { .region = REGION_ALL, .first = REGION_US, .system = tabs[tab].system };
         filters_changed = true;
         panel.row = FILTER_ROW_REGION;
         sound_play_effect(SFX_SETTING);
         refresh_items(menu);
     }
+}
+
+/** @brief Emulated games have no options, which are the last action. */
+static int details_action_count (void) {
+    return (details.game->system == SYSTEM_N64) ? ACTION_COUNT : ACTION_OPTIONS;
 }
 
 static void process_details (menu_t *menu, const input_t *input) {
@@ -1066,7 +1139,7 @@ static void process_details (menu_t *menu, const input_t *input) {
     } else if (input->up && details.action > 0) {
         details.action--;
         sound_play_effect(SFX_CURSOR);
-    } else if (input->down && details.action < ACTION_COUNT - 1) {
+    } else if (input->down && details.action < details_action_count() - 1) {
         details.action++;
         sound_play_effect(SFX_CURSOR);
     } else if (input->a) {
@@ -1089,7 +1162,7 @@ static void move_cursor (cover_flow_direction_t direction) {
 static void process_games (menu_t *menu, const input_t *input) {
     int filter = item_filter(selected[tab]);
 
-    if (input->c_down && tab == TAB_N64) {
+    if (input->c_down && is_system_tab(tab)) {
         panel.open = true;
         panel.shown = 0.0f;
         panel.row = FILTER_ROW_REGION;
@@ -1113,7 +1186,7 @@ static void process_games (menu_t *menu, const input_t *input) {
     } else if (filter >= 0 && input->a) {
         show_filter(menu, filter);
     } else if (filter >= 0 && input->c_up) {
-        toggle_filter(menu, &filters.saved[filter]);
+        toggle_filter(menu, &filters.favorites, &filters.favorites.saved[filter]);
     } else if (input->a) {
         open_game(menu, selected_game(), true);
     } else if (input->start) {
@@ -1148,14 +1221,19 @@ static void process (menu_t *menu, const input_t *input) {
     } else if (details.open) {
         process_details(menu, input);
     } else if (input->l) {
-        change_tab(menu, -1);
+        open_tab(menu, sidebar_position() - 1);
     } else if (input->r) {
-        change_tab(menu, 1);
+        open_tab(menu, sidebar_position() + 1);
     } else if (bar_focused) {
         if (input->up) {
-            change_tab(menu, -1);
+            open_tab(menu, sidebar_position() - 1);
         } else if (input->down) {
-            change_tab(menu, 1);
+            open_tab(menu, sidebar_position() + 1);
+        } else if (input->c_up && is_filter_tab(tab)) {
+            // The filters behind it move up in the list, so find the next tab by its place
+            int position = sidebar_position();
+            toggle_filter(menu, &filters.sidebar, active_filter());
+            open_tab(menu, position - 1);
         } else if (input->right || input->a || input->b) {
             bar_focused = false;
             sound_play_effect(SFX_CURSOR);
@@ -1263,9 +1341,11 @@ static void draw_version_badge (const game_t *game, int left, int bottom) {
 /** @brief Draw the tile of a saved filter. */
 static void draw_filter_tile (int index, int x0, int y0, int x1, int y1) {
     const char *line1, *line2;
-    game_filter_name(&filters.saved[index], &line1, &line2);
+    const game_filter_t *filter = &filters.favorites.saved[index];
+    game_filter_name(filter, &line1, &line2);
     char count[24];
-    snprintf(count, sizeof(count), "%d %s", filter_counts[index], filter_counts[index] == 1 ? "game" : "games");
+    snprintf(count, sizeof(count), "%d %s %s", filter_counts[index],
+        tabs[TAB_N64 + filter->system].label, filter_counts[index] == 1 ? "game" : "games");
 
     int middle = (x0 + x1) / 2;
     int y = ((y0 + y1) / 2) - 50;
@@ -1479,20 +1559,25 @@ static void draw_games (void) {
     } else if (tab == TAB_FAVORITES && open_filter >= 0) {
         draw_message("No games", "Nothing on this card fits this filter.", "Press B to go back.");
     } else if (tab == TAB_FAVORITES) {
-        draw_message("No favorites yet", "Press C-Up on a game to add it.", "Filters can be added from the N64 tab.");
+        draw_message("No favorites yet", "Press C-Up on a game to add it.", "Filters can be added from the tab of a system.");
     } else if (game_library_is_scanning()) {
         char found[32];
         snprintf(found, sizeof(found), "%d found so far", game_library_scan_found());
         draw_message("Looking for games", found, "");
-    } else if (active_filter() && game_library_count() > 0) {
+    } else if (is_filter_tab(tab)) {
+        draw_message("No games", "Nothing on this card fits this filter.", "");
+    } else if (active_filter() && game_count > 0) {
         draw_message("No games", "Nothing on this card fits this filter.", "Press C-Down to change it.");
     } else {
-        draw_message("No N64 games on this card", "Copy .z64, .n64 or .v64 files to any folder", "on the SD card.");
+        char title[40], line[56];
+        snprintf(title, sizeof(title), "No %s games on this card", tabs[tab].label);
+        snprintf(line, sizeof(line), "Copy %s files to any folder", tabs[tab].files);
+        draw_message(title, line, "on the SD card.");
     }
 }
 
 static void draw_settings (menu_t *menu) {
-    static const char *names[SETTING_COUNT] = {
+    static const char *names[SETTING_SYSTEMS] = {
         [SETTING_MENU] = "Menu settings",
         [SETTING_PAKS] = "Controller Paks",
         [SETTING_CLOCK] = "Clock",
@@ -1508,11 +1593,16 @@ static void draw_settings (menu_t *menu) {
         if (active) {
             round_box(BAR_WIDTH + 12, y, layout.right - BAR_WIDTH - 24, 34, 6, COLOR_WHITE);
         }
-        write_text(FNT_UI, active ? STL_BLACK : STL_DEFAULT, ALIGN_LEFT, BAR_WIDTH + 28, y + 23, 400, names[i]);
+        int system = (i >= SETTING_SYSTEMS) ? SYSTEM_SNES + i - SETTING_SYSTEMS : SYSTEM_N64;
+        const char *name = (i >= SETTING_SYSTEMS) ? tabs[TAB_N64 + system].name : names[i];
+        const char *value = "";
         if (i == SETTING_EDGES) {
-            write_text(FNT_UI, active ? STL_BRAND : STL_GRAY, ALIGN_RIGHT, layout.right - 28, y + 23, 200,
-                       menu->settings.home_old_tv ? "Old TV" : "Flat screen");
+            value = menu->settings.home_old_tv ? "Old TV" : "Flat screen";
+        } else if (i >= SETTING_SYSTEMS) {
+            value = (menu->settings.home_hidden_systems & (1 << system)) ? "Hidden" : "In the sidebar";
         }
+        write_text(FNT_UI, active ? STL_BLACK : STL_DEFAULT, ALIGN_LEFT, BAR_WIDTH + 28, y + 23, 400, name);
+        write_text(FNT_UI, active ? STL_BRAND : STL_GRAY, ALIGN_RIGHT, layout.right - 28, y + 23, 200, value);
     }
 }
 
@@ -1562,12 +1652,15 @@ static void draw_button_bar (void) {
     int count = 0;
     game_t *game = selected_game();
 
+    if (bar_focused && is_filter_tab(tab)) {
+        hints[count++] = (hint_t) { "C-Up", "Remove" };
+    }
     if (bar_focused || tab == TAB_FILES || tab == TAB_SETTINGS) {
         hints[count++] = (hint_t) { "A", "Open" };
     } else if (item_filter(selected[tab]) >= 0) {
         hints[count++] = (hint_t) { "C-Up", "Remove" };
         hints[count++] = (hint_t) { "A", "Open" };
-    } else if (tab == TAB_N64 && game_library_count() > 0) {
+    } else if (is_system_tab(tab) && game_count > 0) {
         hints[count++] = (hint_t) { "C-Down", active_filter() ? "Filtered" : "Filter" };
     } else if (tab == TAB_FAVORITES && open_filter >= 0) {
         hints[count++] = (hint_t) { "B", "Back" };
@@ -1602,29 +1695,49 @@ static void draw_tab_bar (menu_t *menu) {
     }
     write_text(FNT_UI_SMALL, STL_BLACK, ALIGN_CENTER, x, 47, 48, clock);
 
-    for (int i = 0; i < TAB_COUNT; i++) {
-        int y = TAB_Y + (i * TAB_STEP);
-        bool active = i == tab;
+    int position = sidebar_position();
+    int first = (position < TAB_ROWS) ? 0 : position - TAB_ROWS + 1;
+    if (first > 0) {
+        tint(sprites.up, x - 6, TAB_Y - 10, 0, 0, COLOR_WHITE, false, false);
+    }
+    if (first + TAB_ROWS < sidebar_count) {
+        tint(sprites.up, x - 6, TAB_Y + (TAB_ROWS * TAB_STEP) + 2, 0, 0, COLOR_WHITE, false, true);
+    }
+    for (int row = 0; row < TAB_ROWS && first + row < sidebar_count; row++) {
+        tab_t which = sidebar[first + row];
+        int y = TAB_Y + (row * TAB_STEP);
+        bool active = which == tab;
         if (active) {
             if (bar_focused) {
                 tint(sprites.ring, x - 28, y - 5, 0, 0, RGBA32(0xFF, 0xFF, 0xFF, (int)(140 + 115 * pulse())), false, false);
             }
             tint(sprites.tab, x - 24, y, 0, 0, COLOR_WHITE, false, false);
         }
-        if (tabs[i].label) {
-            write_text(FNT_UI, active ? STL_BRAND : STL_DEFAULT, ALIGN_CENTER, x, y + 23, 46, tabs[i].label);
+        if (is_filter_tab(which)) {
+            static const char *regions[REGION_COUNT] = { "", "US", "EU", "JP", "Etc" };
+            const game_filter_t *filter = &filters.sidebar.saved[which - TAB_FILTERS];
+            bool any_region = filter->region == REGION_ALL;
+            char label[12]; // Only 5 letters fit on the tab
+            snprintf(label, sizeof(label), "%s%s%s", filter->one_each ? "1x" : "",
+                     regions[any_region ? filter->first : filter->region], any_region ? "+" : "");
+            write_text(FNT_UI_SMALL, active ? STL_BRAND : STL_DEFAULT, ALIGN_CENTER, x, y + 15, 60,
+                       tabs[TAB_N64 + filter->system].label);
+            write_text(FNT_UI_SMALL, active ? STL_BRAND : STL_DEFAULT, ALIGN_CENTER, x, y + 28, 60, label);
+        } else if (tabs[which].label) {
+            write_text(FNT_UI, active ? STL_BRAND : STL_DEFAULT, ALIGN_CENTER, x, y + 23, 60, tabs[which].label);
         } else {
-            tint(sprites.icons[i], x - 12, y + 5, 0, 0, active ? COLOR_BRAND : COLOR_WHITE, false, false);
+            tint(sprites.icons[which], x - 12, y + 5, 0, 0, active ? COLOR_BRAND : COLOR_WHITE, false, false);
         }
-        if (i == TAB_N64 && !game_filter_is_empty(&filters.current)) {
+        if (is_system_tab(which) && !game_filter_is_empty(&filters.current[tabs[which].system])) {
             // Not all games are shown
             tint(sprites.disc22, x + 14, y + 3, 7, 7, active ? COLOR_BRAND : COLOR_WHITE, false, false);
         }
     }
 
     if (bar_focused || tab_label_time > 0.0f) {
-        int y = TAB_Y + (tab * TAB_STEP) - 1;
-        float width = text_width(FNT_UI, tabs[tab].name);
+        int y = TAB_Y + ((position - first) * TAB_STEP) - 1;
+        const char *name = tabs[is_filter_tab(tab) ? TAB_N64 + active_filter()->system : tab].name;
+        float width = text_width(FNT_UI, name);
         char count[80] = "";
         float count_width = 0.0f;
         if (tab_has_games()) {
@@ -1634,7 +1747,7 @@ static void draw_tab_bar (menu_t *menu) {
                 game_filter_name(filter, &line1, &line2);
             }
             // Saved filters are on the favorites tab too, but are no games
-            int games = item_count - (in_favorites() ? filters.count : 0);
+            int games = item_count - (in_favorites() ? filters.favorites.count : 0);
             if (games == 0 && item_count > 0) {
                 snprintf(count, sizeof(count), "%d %s", item_count, item_count == 1 ? "filter" : "filters");
             } else {
@@ -1645,23 +1758,23 @@ static void draw_tab_bar (menu_t *menu) {
             count_width = strlen(count) * (text_width(FNT_UI_SMALL, "games") / 5) + 12;
         }
         round_box(BAR_WIDTH + 8, y, width + count_width + 28, 36, 6, COLOR_DARK);
-        write_text(FNT_UI, STL_DEFAULT, ALIGN_LEFT, BAR_WIDTH + 22, y + 24, 300, tabs[tab].name);
+        write_text(FNT_UI, STL_DEFAULT, ALIGN_LEFT, BAR_WIDTH + 22, y + 24, 300, name);
         write_text(FNT_UI_SMALL, STL_GRAY, ALIGN_LEFT, BAR_WIDTH + 22 + width + 12, y + 23, 440, count);
     }
 }
 
 static void draw_filter_panel (void) {
-    const game_filter_t *filter = &filters.current;
+    const game_filter_t *filter = system_filter();
     float shown = panel.shown;
     int offset = (int)((1.0f - shown) * 30);
-    int top = 96 + offset;
+    int top = 76 + offset;
     bool empty = game_filter_is_empty(filter);
 
     shade(0, 0, DISPLAY_WIDTH, top + 8, 0.7f * shown);
-    shade(0, top + 8, 108, top + 272, 0.7f * shown);
-    shade(532, top + 8, DISPLAY_WIDTH, top + 272, 0.7f * shown);
-    shade(0, top + 272, DISPLAY_WIDTH, DISPLAY_HEIGHT, 0.7f * shown);
-    round_box(100, top, 440, 280, 8, COLOR_PANEL);
+    shade(0, top + 8, 108, top + 314, 0.7f * shown);
+    shade(532, top + 8, DISPLAY_WIDTH, top + 314, 0.7f * shown);
+    shade(0, top + 314, DISPLAY_WIDTH, DISPLAY_HEIGHT, 0.7f * shown);
+    round_box(100, top, 440, 322, 8, COLOR_PANEL);
 
     char count[40];
     snprintf(count, sizeof(count), "%d of %d games", item_count, game_count);
@@ -1685,7 +1798,8 @@ static void draw_filter_panel (void) {
     const struct { const char *name; const char *value; } rows[FILTER_ROW_COUNT] = {
         [FILTER_ROW_REGION] = { "Region", region_names[filter->region] },
         [FILTER_ROW_VERSIONS] = { "Versions", versions },
-        [FILTER_ROW_SAVE] = { game_filters_find(&filters, filter) >= 0 ? "Remove from Favorites" : "Add to Favorites", NULL },
+        [FILTER_ROW_FAVORITES] = { game_filters_find(&filters.favorites, filter) >= 0 ? "Remove from Favorites" : "Add to Favorites", NULL },
+        [FILTER_ROW_SIDEBAR] = { game_filters_find(&filters.sidebar, filter) >= 0 ? "Remove from sidebar" : "Add to sidebar", NULL },
         [FILTER_ROW_RESET] = { "Show all games", NULL },
     };
     for (int i = 0; i < FILTER_ROW_COUNT; i++) {
@@ -1704,7 +1818,7 @@ static void draw_filter_panel (void) {
     }
 
     const hint_t hints[] = { { "B", "Done" }, { "A", (panel.row <= FILTER_ROW_VERSIONS) ? "Change" : "Choose" } };
-    draw_hints(hints, 2, 516, top + 260);
+    draw_hints(hints, 2, 516, top + 302);
 }
 
 static void draw_details (void) {
@@ -1748,7 +1862,7 @@ static void draw_details (void) {
         [ACTION_FAVORITE] = (game->flags & GAME_FLAG_FAVORITE) ? "Remove favorite" : "Add favorite",
         [ACTION_OPTIONS] = "Cheats and options",
     };
-    for (int i = 0; i < ACTION_COUNT; i++) {
+    for (int i = 0; i < details_action_count(); i++) {
         int y = 222 + offset + (i * 38);
         bool active = i == details.action;
         round_box(68, y, 200, 33, 4, active ? COLOR_WHITE : COLOR_BUTTON);
@@ -1791,7 +1905,7 @@ static void draw_details (void) {
 }
 
 static void draw_toast (void) {
-    int y = panel.open ? 394 : 352; // Below the panel, which shows what else can be done
+    int y = panel.open ? 404 : 352; // Below the panel, which shows what else can be done
     int length = strlen(toast);
     rdpq_paragraph_t *text = rdpq_paragraph_build(&(rdpq_textparms_t) { .style_id = STL_BLACK }, FNT_UI, toast, &length);
     int width = (int)(text->advance_x) + 36;
@@ -1881,7 +1995,7 @@ static void load_sprites (void) {
     sprites.star = load_sprite("star");
     sprites.shadow = load_sprite("shadow");
     sprites.filter = load_sprite("filter");
-    for (int i = 0; i < TAB_COUNT; i++) {
+    for (int i = 0; i < TAB_FILTERS; i++) {
         if (tabs[i].icon) {
             sprites.icons[i] = load_sprite(tabs[i].icon);
         }
@@ -1973,6 +2087,7 @@ void view_home_init (menu_t *menu) {
     menu->home.in_files = false;
     menu->home.reload = false;
     set_layout(menu->settings.home_old_tv);
+    build_sidebar(menu);
     open_covers(menu);
     if (menu->home.rescan) {
         menu->home.rescan = false;

@@ -1,6 +1,6 @@
 /**
  * @file game_library.h
- * @brief Finds the N64 games on the card and keeps a sorted list of them.
+ * @brief Finds the games on the card and keeps a sorted list of them.
  * @ingroup menu
  *
  * The list is built in small steps, so the menu keeps drawing while the card is searched. It is
@@ -37,6 +37,16 @@
 /** @brief One of the other versions only differs in the version number. Not saved either. */
 #define GAME_FLAG_SHOW_VERSION  (1 << 6)
 
+/** @brief Console a game is for. */
+typedef enum {
+    SYSTEM_N64,
+    SYSTEM_SNES,
+    SYSTEM_NES,
+    SYSTEM_GB,                  /**< Game Boy and Game Boy Color */
+    SYSTEM_SEGA,                /**< Master System, Game Gear and SG-1000 */
+    SYSTEM_COUNT,
+} game_system_t;
+
 /** @brief One game on the card. */
 typedef struct {
     const char *name;           /**< File name */
@@ -45,7 +55,8 @@ typedef struct {
     uint32_t size;              /**< File size in bytes */
     uint16_t dir;               /**< Index of the directory the file is in */
     uint8_t flags;              /**< GAME_FLAG_* */
-    uint8_t version;            /**< Version from the ROM header: 0 for 1.0, 1 for 1.1 and so on */
+    uint8_t version;            /**< 0 for 1.0, 1 for 1.1 and so on. Emulated games have it in the file name */
+    uint8_t system;             /**< A #game_system_t */
     char code[4];               /**< Game code from the ROM header, zeros if there is none */
     uint16_t group;             /**< Index of the first version of this game, see #game_versions_update */
 } game_t;
@@ -106,7 +117,7 @@ uint32_t game_library_generation (void);
 /** @brief Number of games in the list. */
 int game_library_count (void);
 
-/** @brief Get a game from the list, in alphabetical order. NULL if out of range. */
+/** @brief Get a game from the list, sorted by system and title. NULL if out of range. */
 game_t *game_library_get (int index);
 
 /** @brief Write the full path of a game into a buffer. Returns false if it does not fit. */
@@ -132,6 +143,9 @@ bool game_is_tall (const game_t *game);
 
 /** @brief Whether this is a homebrew game, which has its art filed under its title. */
 bool game_is_homebrew (const game_t *game);
+
+/** @brief Folder with the box art of an emulated game, which is named like the game's file. NULL for N64 games. */
+const char *game_get_art_folder (const game_t *game);
 
 /** @brief Number that is the same for all games that share their box art. 0 if there can't be any. */
 uint64_t game_get_art_key (const game_t *game);

@@ -891,19 +891,19 @@ static void test_versions (void) {
     TEST_CHECK(find("Lylat Wars (Europe) (En,Fr,De).z64")->group == find("Star Fox 64 (USA).z64")->group);
     TEST_CHECK(find("Super Mario 64 (USA).z64")->group != find("Star Road.z64")->group);
 
-    check_filter((game_filter_t) { REGION_ALL, true, REGION_US }, (const char *const []) {
+    check_filter((game_filter_t) { REGION_ALL, true, REGION_US, SYSTEM_N64 }, (const char *const []) {
         "Another Game (Japan).z64", "Another Hack (USA).z64", "Bio (Europe).z64", "Last Impact (USA).z64",
         "Only Once (Europe).z64", "Star Fox 64 (USA) (Rev 1).z64", "Star Road.z64", "Super Mario 64 (USA).z64",
         "Unknown A.z64", NULL });
-    check_filter((game_filter_t) { REGION_ALL, true, REGION_EUROPE }, (const char *const []) {
+    check_filter((game_filter_t) { REGION_ALL, true, REGION_EUROPE, SYSTEM_N64 }, (const char *const []) {
         "Another Game (Japan).z64", "Another Hack (USA).z64", "Bio (Europe).z64", "Last Impact (USA).z64",
         "Lylat Wars (Europe) (En,Fr,De).z64", "Only Once (Europe).z64", "Star Road.z64", "Super Mario 64 (USA).z64",
         "Unknown A.z64", NULL });
-    check_filter((game_filter_t) { REGION_JAPAN, false, REGION_US }, (const char *const []) {
+    check_filter((game_filter_t) { REGION_JAPAN, false, REGION_US, SYSTEM_N64 }, (const char *const []) {
         "Another Game (Japan).z64", "Star Fox 64 (Japan).z64", NULL });
-    check_filter((game_filter_t) { REGION_EUROPE, true, REGION_US }, (const char *const []) {
+    check_filter((game_filter_t) { REGION_EUROPE, true, REGION_US, SYSTEM_N64 }, (const char *const []) {
         "Bio (Europe).z64", "Lylat Wars (Europe) (En,Fr,De).z64", "Only Once (Europe).z64", NULL });
-    check_filter((game_filter_t) { REGION_OTHER, false, REGION_US }, (const char *const []) { "Unknown A.z64", NULL });
+    check_filter((game_filter_t) { REGION_OTHER, false, REGION_US, SYSTEM_N64 }, (const char *const []) { "Unknown A.z64", NULL });
 
     // The version has to be there again after a restart, without reading the headers
     TEST_CHECK(game_library_save());
@@ -977,7 +977,7 @@ static void test_random_versions (void) {
         }
 
         for (int region = REGION_ALL; region < REGION_COUNT; region++) {
-            game_filter_t filter = { region, true, REGION_US + rand() % 3 };
+            game_filter_t filter = { region, true, REGION_US + rand() % 3, SYSTEM_N64 };
             int shown[600];
             bool seen[600] = { false };
             int found = game_filter_apply(&filter, shown);
@@ -1002,52 +1002,55 @@ static void test_filters_file (void) {
     game_filters_t filters, loaded;
 
     game_filters_load(&filters, path);
-    TEST_CHECK(filters.count == 0 && game_filter_is_empty(&filters.current));
+    TEST_CHECK(filters.favorites.count == 0 && filters.sidebar.count == 0 && game_filter_is_empty(&filters.current[SYSTEM_N64]));
 
     // All that can be chosen
     for (int region = REGION_ALL; region < REGION_COUNT; region++) {
         for (int first = REGION_US; first <= REGION_JAPAN; first++) {
-            game_filter_t filter = { region, true, first };
-            bool is_new = game_filters_find(&filters, &filter) < 0;
+            game_filter_t filter = { region, true, first, SYSTEM_N64 };
+            bool is_new = game_filters_find(&filters.favorites, &filter) < 0;
             TEST_CHECK(is_new == (region == REGION_ALL || first == REGION_US));
-            TEST_CHECK(game_filters_add(&filters, &filter));
+            TEST_CHECK(game_filters_add(&filters.favorites, &filter));
         }
-        game_filter_t all = { region, false, REGION_US };
+        game_filter_t all = { region, false, REGION_US, SYSTEM_N64 };
         if (region != REGION_ALL) {
-            TEST_CHECK(game_filters_add(&filters, &all));
+            TEST_CHECK(game_filters_add(&filters.favorites, &all));
         }
     }
-    TEST_CHECK_(filters.count == 11 && filters.count <= SAVED_FILTERS, "%d filters", filters.count);
-    filters.current = (game_filter_t) { REGION_ALL, true, REGION_JAPAN };
+    TEST_CHECK_(filters.favorites.count == 11 && filters.favorites.count <= SAVED_FILTERS, "%d filters", filters.favorites.count);
+    TEST_CHECK(game_filters_add(&filters.sidebar, &(game_filter_t) { REGION_JAPAN, true, REGION_US, SYSTEM_SNES }));
+    filters.current[SYSTEM_N64] = (game_filter_t) { REGION_ALL, true, REGION_JAPAN, SYSTEM_N64 };
     TEST_CHECK(game_filters_store(&filters, path));
     game_filters_load(&loaded, path);
-    TEST_CHECK(loaded.count == filters.count);
-    TEST_CHECK(game_filter_equal(&loaded.current, &filters.current));
-    for (int i = 0; i < loaded.count; i++) {
+    TEST_CHECK(loaded.favorites.count == filters.favorites.count);
+    TEST_CHECK(loaded.sidebar.count == 1 && game_filter_equal(&loaded.sidebar.saved[0], &filters.sidebar.saved[0]));
+    TEST_CHECK(game_filter_equal(&loaded.current[SYSTEM_N64], &filters.current[SYSTEM_N64]));
+    for (int i = 0; i < loaded.favorites.count; i++) {
         const char *a1, *a2, *b1, *b2;
-        TEST_CHECK_(game_filter_equal(&loaded.saved[i], &filters.saved[i]), "filter %d", i);
-        game_filter_name(&loaded.saved[i], &a1, &a2);
+        TEST_CHECK_(game_filter_equal(&loaded.favorites.saved[i], &filters.favorites.saved[i]), "filter %d", i);
+        game_filter_name(&loaded.favorites.saved[i], &a1, &a2);
         TEST_CHECK(a1[0] != '\0');
         for (int j = 0; j < i; j++) {
-            game_filter_name(&loaded.saved[j], &b1, &b2);
+            game_filter_name(&loaded.favorites.saved[j], &b1, &b2);
             TEST_CHECK_(strcmp(a1, b1) != 0 || strcmp(a2, b2) != 0, "%s %s is there twice", a1, a2);
         }
     }
 
-    game_filters_remove(&loaded, 0);
-    game_filters_remove(&loaded, loaded.count);
-    game_filters_remove(&loaded, -1);
-    TEST_CHECK(loaded.count == filters.count - 1 && game_filter_equal(&loaded.saved[0], &filters.saved[1]));
+    game_filters_remove(&loaded.favorites, 0);
+    game_filters_remove(&loaded.favorites, loaded.favorites.count);
+    game_filters_remove(&loaded.favorites, -1);
+    TEST_CHECK(loaded.favorites.count == filters.favorites.count - 1
+        && game_filter_equal(&loaded.favorites.saved[0], &filters.favorites.saved[1]));
 
     // Someone can have changed the file
     FILE *f = fopen(path, "wb");
     fputs("[filters]\nn64 = , , one,\nfavorite_0 = nowhere\nfavorite_1 = japan, one, other first\nfavorite_3 =\nfavorite_7 = EUROPE\n", f);
     fclose(f);
     game_filters_load(&loaded, path);
-    TEST_CHECK_(loaded.count == 2, "%d filters", loaded.count);
-    TEST_CHECK(loaded.current.one_each && loaded.current.first == REGION_US);
-    TEST_CHECK(loaded.saved[0].region == REGION_JAPAN && loaded.saved[0].one_each);
-    TEST_CHECK(loaded.saved[1].region == REGION_EUROPE && !loaded.saved[1].one_each);
+    TEST_CHECK_(loaded.favorites.count == 2, "%d filters", loaded.favorites.count);
+    TEST_CHECK(loaded.current[SYSTEM_N64].one_each && loaded.current[SYSTEM_N64].first == REGION_US);
+    TEST_CHECK(loaded.favorites.saved[0].region == REGION_JAPAN && loaded.favorites.saved[0].one_each);
+    TEST_CHECK(loaded.favorites.saved[1].region == REGION_EUROPE && !loaded.favorites.saved[1].one_each);
 
     // All favorites have to fit in their file: 40 with 3 values each
     ini_t *ini = ini_create();

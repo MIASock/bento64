@@ -150,7 +150,7 @@ typedef struct {
 
     struct {
         path_t *rom_path;
-        /** @brief ROM chosen on the home screen, NULL to use the browser, history or favorites. */
+        /** @brief N64 or emulated ROM chosen on the home screen, NULL to use the browser, history or favorites. */
         path_t *direct_path;
         /** @brief Start the ROM without waiting on the ROM information screen. */
         bool direct_start;

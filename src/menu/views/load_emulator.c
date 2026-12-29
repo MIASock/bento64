@@ -113,6 +113,12 @@ static void load (menu_t *menu) {
         return;
     }
 
+    path_t *path = menu->load.direct_path
+        ? path_clone(menu->load.direct_path)
+        : path_clone_push(menu->browser.directory, menu->browser.entry->name);
+    bookkeeping_history_add(&menu->bookkeeping, path, NULL, BOOKKEEPING_TYPE_EMULATOR);
+    path_free(path);
+
     menu->next_mode = MENU_MODE_BOOT;
     menu->boot_params->device_type = BOOT_DEVICE_TYPE_ROM;
     menu->boot_params->tv_type = BOOT_TV_TYPE_PASSTHROUGH;
@@ -123,9 +129,12 @@ static void load (menu_t *menu) {
 
 
 void view_load_emulator_init (menu_t *menu) {
-    menu->load_pending.emulator_file = false;
+    menu->load_pending.emulator_file = menu->load.direct_start;
+    menu->load.direct_start = false;
 
-    path_t *path = path_clone_push(menu->browser.directory, menu->browser.entry->name);
+    path_t *path = menu->load.direct_path
+        ? path_clone(menu->load.direct_path)
+        : path_clone_push(menu->browser.directory, menu->browser.entry->name);
 
     if (file_has_extensions(path_get(path), emu_nes_rom_extensions)) {
         emu_type = CART_LOAD_EMU_TYPE_NES;

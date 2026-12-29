@@ -101,6 +101,14 @@ static void process(menu_t *menu) {
                 menu->next_mode = MENU_MODE_LOAD_ROM;
             }
             sound_play_effect(SFX_ENTER);
+        } else if(item_list[selected_item].bookkeeping_type == BOOKKEEPING_TYPE_EMULATOR) {
+            menu->load.load_history_id = -1;
+            menu->load.load_favorite_id = -1;
+            path_free(menu->load.direct_path);
+            menu->load.direct_path = path_clone(item_list[selected_item].primary_path);
+            menu->load.direct_start = true;
+            menu->next_mode = MENU_MODE_LOAD_EMULATOR;
+            sound_play_effect(SFX_ENTER);
         }
     } else if (menu->actions.go_left) {
         if(tab_context == BOOKKEEPING_TAB_CONTEXT_FAVORITE) {

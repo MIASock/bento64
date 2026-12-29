@@ -21,6 +21,7 @@ static settings_t init = {
     .show_cheat_files = false,
     .show_rom_configuration_files = false,
     .home_old_tv = false,
+    .home_hidden_systems = 0,
     .soundfx_enabled = false,
     .bgm_enabled = false,
     .bgm_track = BGM_TRACK_FLYING_DREAMS,
@@ -69,6 +70,7 @@ void settings_load (settings_t *settings) {
     settings->show_cheat_files = ini_get_bool(ini, "menu", "show_cheat_files", init.show_cheat_files);
     settings->show_rom_configuration_files = ini_get_bool(ini, "menu", "show_rom_configuration_files", init.show_rom_configuration_files);
     settings->home_old_tv = ini_get_bool(ini, "menu", "home_old_tv", init.home_old_tv);
+    settings->home_hidden_systems = ini_get_int(ini, "menu", "home_hidden_systems", init.home_hidden_systems);
     settings->soundfx_enabled = ini_get_bool(ini, "menu", "soundfx_enabled", init.soundfx_enabled);
     settings->bgm_enabled = ini_get_bool(ini, "menu", "bgm_enabled", init.bgm_enabled);
     int bgm_track = ini_get_int(ini, "menu", "bgm_track",
@@ -114,6 +116,7 @@ void settings_save (settings_t *settings) {
     ini_set_bool(ini, "menu", "show_cheat_files", settings->show_cheat_files);
     ini_set_bool(ini, "menu", "show_rom_configuration_files", settings->show_rom_configuration_files);
     ini_set_bool(ini, "menu", "home_old_tv", settings->home_old_tv);
+    ini_set_int(ini, "menu", "home_hidden_systems", settings->home_hidden_systems);
     ini_set_bool(ini, "menu", "soundfx_enabled", settings->soundfx_enabled);
     ini_set_bool(ini, "menu", "bgm_enabled", settings->bgm_enabled);
     ini_set_int(ini, "menu", "bgm_track", settings->bgm_track);
