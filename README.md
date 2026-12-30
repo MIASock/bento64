@@ -28,18 +28,6 @@ Bento is based on [N64FlashcartMenu](https://github.com/n64brew/N64FlashcartMenu
 
 Bento is only tested on the SummerCart64.
 
-### Emulators
-Put them in `/menu/emulators` with exactly these names:
-
-| Tab | Games | Emulator | File name | Saves |
-|---|---|---|---|---|
-| SNES | `.sfc` `.smc` | [sodium64](https://github.com/Hydr8gon/sodium64/releases) | `sodium64.z64` | Yes |
-| NES | `.nes` | [Neon64](https://github.com/hcs64/neon64v2/releases) | `neon64bu.rom` | Yes |
-| GB | `.gb` `.gbc` | [gb64](https://lambertjamesd.github.io/gb64/romwrapper/romwrapper.html) ("Download Emulator" button) | `gb.v64` and `gbc.v64`, the same file twice | Yes |
-| SEGA | `.sms` `.gg` `.sg` | [smsPlus64](https://github.com/fhoedemakers/smsplus64/releases) | `smsPlus64.z64` | No |
-
-How well a game runs depends on the emulator, and not every game does.
-
 ### Covers for the other systems
 On Windows, [`get-covers.ps1`](./get-covers.ps1) downloads the covers for the games on your card from the [libretro thumbnails](https://github.com/libretro-thumbnails/libretro-thumbnails). Run it with the letter of your SD card, and again after you add games:
 ```
