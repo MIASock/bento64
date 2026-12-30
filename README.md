@@ -14,7 +14,7 @@ It is based on [N64FlashcartMenu](https://github.com/n64brew/N64FlashcartMenu) V
 * Keeps your filters as tabs in the sidebar, and hides the systems you don't need.
 
 ## Setup
-1. Build the menu as described in the [developer guide](./docs/99_developer_guide.md), there are no ready-made downloads yet. Copy `output/sc64menu.n64` to the root directory of your SD card and keep that name.
+1. Download `sc64menu.n64` from the [latest release](https://github.com/MIASock/bento64/releases/latest) and copy it to the root directory of your SD card. Keep that name.
 2. Add [box art for N64 games](./docs/19_gamepak_boxart.md).
 3. For the other systems, put their [emulators](./docs/18_emulators.md) in `/menu/emulators`: `sodium64.z64` (SNES), `neon64bu.rom` (NES), `gb.v64` and `gbc.v64` (Game Boy), `smsPlus64.z64` (Sega).
 4. To download the covers for these systems, run this on Windows with the letter of your SD card:
