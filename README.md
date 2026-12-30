@@ -2,6 +2,11 @@
 A menu for the SummerCart64 that shows your games as a wall of box art instead of a list of files.  
 It is based on [N64FlashcartMenu](https://github.com/n64brew/N64FlashcartMenu) V0.4.0 and still has all of its features. Bento is only tested on the SummerCart64.
 
+| | |
+|---|---|
+| ![Wall of box art with wide and tall covers](./docs/images/bento-wall.png) | ![Japanese games on their own tab in the sidebar](./docs/images/bento-sidebar.png) |
+| ![Filter by region and version](./docs/images/bento-filter.png) | ![Details of a game](./docs/images/bento-details.png) |
+
 * Finds the games in all folders of the SD card, up to 6,000 of them (2,000 without an Expansion Pak).
 * Has tabs for N64, SNES, NES, Game Boy and Sega games, and for recent games and favorites.
 * Shows wide and tall covers together on one wall.
