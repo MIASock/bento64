@@ -1,3 +1,26 @@
+# Bento
+A menu for the SummerCart64 that shows your games as a wall of box art instead of a list of files.  
+It is based on [N64FlashcartMenu](https://github.com/n64brew/N64FlashcartMenu) V0.4.0 and still has all of its features. Bento is only tested on the SummerCart64.
+
+* Finds the games in all folders of the SD card, up to 6,000 of them (2,000 without an Expansion Pak).
+* Has tabs for N64, SNES, NES, Game Boy and Sega games, and for recent games and favorites.
+* Shows wide and tall covers together on one wall.
+* Labels the versions of a game with their region, and can filter by region or show only one version of each game.
+* Keeps your filters as tabs in the sidebar, and hides the systems you don't need.
+
+## Setup
+1. Build the menu as described in the [developer guide](./docs/99_developer_guide.md), there are no ready-made downloads yet. Copy `output/sc64menu.n64` to the root directory of your SD card and keep that name.
+2. Add [box art for N64 games](./docs/19_gamepak_boxart.md).
+3. For the other systems, put their [emulators](./docs/18_emulators.md) in `/menu/emulators`: `sodium64.z64` (SNES), `neon64bu.rom` (NES), `gb.v64` and `gbc.v64` (Game Boy), `smsPlus64.z64` (Sega).
+4. To download the covers for these systems, run this on Windows with the letter of your SD card:
+   ```
+   powershell -ExecutionPolicy Bypass -File get-covers.ps1 -Card G:
+   ```
+
+The README of N64FlashcartMenu follows below.
+
+---
+
 ![Build](https://github.com/n64brew/N64FlashcartMenu/actions/workflows/build.yml/badge.svg)
 ![GitHub Org's stars](https://img.shields.io/github/stars/n64brew/N64FlashcartMenu)
 [![Average time to resolve an issue](http://isitmaintained.com/badge/resolution/n64brewy/N64FlashcartMenu.svg)](http://isitmaintained.com/project/n64brew/N64FlashcartMenu "Average time to resolve an issue")
