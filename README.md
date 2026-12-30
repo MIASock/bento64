@@ -24,7 +24,7 @@ Bento is based on [N64FlashcartMenu](https://github.com/n64brew/N64FlashcartMenu
 1. Download `sc64menu.n64` from the [latest release](https://github.com/MIASock/bento64/releases/latest) and copy it to the root directory of your SD card. Keep that name.
 2. Copy your games to any folder.
 3. Add [box art for N64 games](./docs/19_gamepak_boxart.md) to `/menu/metadata`.
-4. For the other systems, add the emulators and covers described below.
+4. For the other systems, add the [emulators](./docs/18_emulators.md) and the covers described below.
 
 Bento is only tested on the SummerCart64.
 
