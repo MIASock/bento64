@@ -90,7 +90,7 @@ jobs:
     # tag releases to main as draft releases
       - name: Upload draft release
         uses: softprops/action-gh-release@v3
-        if: github.ref == 'refs/heads/main'
+        if: github.repository_owner == 'n64brew' && github.ref == 'refs/heads/main'
         with:
           draft: true
           # tag_name: 'V0.X.${{ github.event.release.tag_name }}'
