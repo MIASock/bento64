@@ -39,8 +39,10 @@ jobs:
           configFile: .devcontainer/ci/devcontainer.json
           push: ${{ github.repository_owner == 'n64brew' && 'filter' || 'never' }}
           refFilterForPush: refs/heads/main
+          env: |
+            FLAGS
           runCmd: |
-            make all -j
+            make all ${{ github.ref_type == 'tag' && format('MENU_VERSION={0}', github.ref_name) || '' }} -j
         env:
           FLAGS: -DNDEBUG
 
@@ -76,6 +78,14 @@ jobs:
         with:
           name: SC64
           path: ./output/sc64menu.n64
+
+    # Bento is only tested on the SummerCart64, so its releases only have that file
+      - name: Upload Bento release
+        uses: softprops/action-gh-release@v3
+        if: github.ref_type == 'tag'
+        with:
+          name: Bento ${{ github.ref_name }}
+          files: ./output/sc64menu.n64
 
     # tag releases to main as draft releases
       - name: Upload draft release
